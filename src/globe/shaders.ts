@@ -32,10 +32,21 @@ uniform float uMode;
 uniform float uShowWaves;
 uniform float uShowGrid;
 uniform float uTime;
+uniform float uBandOpacity[6];
+uniform float uFlow;
 
 varying vec3 vObj;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
+
+float opacityForIndex(int idx) {
+  if (idx == 0) return uBandOpacity[0];
+  if (idx == 1) return uBandOpacity[1];
+  if (idx == 2) return uBandOpacity[2];
+  if (idx == 3) return uBandOpacity[3];
+  if (idx == 4) return uBandOpacity[4];
+  return uBandOpacity[5];
+}
 
 float gridLine(float value, float stepSize, float thickness) {
   float wrapped = abs(mod(value + stepSize * 0.5, stepSize) - stepSize * 0.5);
@@ -71,7 +82,9 @@ void evaluatePrayer(
   out float keepMask,
   out vec3 waveCol,
   out float waveStrength,
-  out float afterGlow
+  out float afterGlow,
+  out float sinceOut,
+  out float opacityOut
 ) {
   float row = (lat + 90.0) / 180.0 * uBoundRows - 0.5;
   float y0 = clamp(floor(row), 0.0, uBoundRows - 1.0);
@@ -83,6 +96,8 @@ void evaluatePrayer(
   float closestAbs = 1e6;
   vec3 closestWave = uColors[0];
   float trail = 0.0;
+  float since = 1e6;
+  float opac = uBandOpacity[5];
 
   // Screen-space AA width in minutes so oblique polar boundaries never alias
   float aaMinutes = clamp((fwidth(lng) * 4.0 + fwidth(lat) * 2.2) * 0.85, 0.45, 3.2);
@@ -101,6 +116,8 @@ void evaluatePrayer(
 
       float targetKeep = (uHighlight < -0.5 || abs(float(pIdx) - uHighlight) < 0.5) ? 1.0 : 0.14;
       hiMatch = mix(hiMatch, targetKeep, edgeT);
+      opac = mix(opac, opacityForIndex(pIdx), edgeT);
+      if (delta >= 0.0 && delta < since) since = delta;
 
       float ad = abs(delta);
       if (ad < closestAbs) {
@@ -122,7 +139,14 @@ void evaluatePrayer(
   float lineWidth = max(aaMinutes * 1.15, 1.25);
   waveStrength = exp(-(closestAbs * closestAbs) / (lineWidth * lineWidth * 1.45));
   afterGlow = trail;
+  sinceOut = since;
+  opacityOut = opac;
 }
+
+uniform vec3 uRippleDir[12];
+uniform vec3 uRippleMeta[12];
+uniform float uRippleCount;
+uniform float uVeil;
 
 void main() {
   vec3 n = normalize(vObj);
@@ -135,9 +159,11 @@ void main() {
   vec3 waveCol = uGold;
   float waveLine = 0.0;
   float waveTrail = 0.0;
+  float since = 0.0;
+  float bandOp = 1.0;
 
   if (uHasBounds > 0.5) {
-    evaluatePrayer(lat, lng, prayer, keep, waveCol, waveLine, waveTrail);
+    evaluatePrayer(lat, lng, prayer, keep, waveCol, waveLine, waveTrail, since, bandOp);
   }
 
   vec3 worldN = normalize(vWorldNormal);
@@ -152,6 +178,7 @@ void main() {
   float shore = 0.0;
   float relief = 0.3;
   float shallow = 0.0;
+  float ice = 0.0;
 
   if (uHasEarth > 0.5) {
     earth = texture2D(uEarth, uv).rgb;
@@ -162,96 +189,127 @@ void main() {
     shore = 1.0 - smoothstep(0.0, edge * 1.55, abs(landRaw - 0.5));
     relief = clamp(dot(earth, vec3(0.28, 0.52, 0.2)), 0.0, 1.0);
     shallow = (1.0 - land) * smoothstep(0.16, 0.02, waterScore);
+    ice = smoothstep(0.62, 0.82, min(earth.r, min(earth.g, earth.b)));
   }
 
-  // Subtle topographic micro-emboss from earth luminance derivatives
   float bump = clamp((dFdx(relief) - dFdy(relief)) * 6.5, -0.14, 0.14) * land;
   float studio = 0.74 + 0.26 * clamp(dot(worldN, normalize(vec3(-0.42, 0.74, 0.44))), 0.0, 1.0);
 
   vec3 surface = prayer;
+  float nightness = 1.0 - smoothstep(-6.0, 4.0, alt);
 
   if (uMode < 0.5) {
-    // MODE 0: SACRED BANDS (Next-Gen Signature)
+    // MODE 0: LIVING EARTH - photoreal day/night with luminous prayer veils
+    float lambert = clamp(sunDot, 0.0, 1.0);
+    float dayLight = smoothstep(-0.06, 0.18, sunDot) * (0.35 + 0.75 * pow(lambert, 0.65));
+    vec3 day = pow(earth, vec3(0.92)) * 1.18 * (1.0 + bump * 1.4);
+    day = mix(day, day * vec3(0.86, 0.96, 1.12), (1.0 - land) * 0.5);
+
+    vec3 night = mix(vec3(0.004, 0.008, 0.02), earth * 0.06 + vec3(0.006, 0.008, 0.016), land);
+
+    // Civil / nautical / astronomical twilight on the ground
+    float civil = exp(-pow((alt + 3.0) / 3.6, 2.0));
+    float deep = exp(-pow((alt + 12.0) / 6.0, 2.0));
+    vec3 twilightCol = mix(vec3(0.42, 0.14, 0.08), vec3(0.95, 0.46, 0.18), smoothstep(-6.0, 1.0, alt));
+
+    surface = mix(night, day, dayLight);
+    surface += twilightCol * civil * 0.22 * (0.5 + 0.5 * land);
+    surface += vec3(0.05, 0.06, 0.16) * deep * 0.35;
+
+    // Prayer veil: a tint by day, a glow by night so the bands read on the dark side
+    surface = mix(surface, surface * (0.65 + prayer * 0.7), uVeil * bandOp * 0.55 * (1.0 - nightness));
+    surface += prayer * (0.03 + 0.12 * nightness) * uVeil * bandOp;
+    surface *= mix(0.32, 1.0, keep);
+  } else if (uMode < 1.5) {
+    // MODE 1: SACRED BANDS (painted prayer cartography)
     vec3 landCol = prayer * mix(0.92, 1.12, relief) * (1.0 + bump * 0.85);
     vec3 deepOcean = mix(vec3(0.01, 0.016, 0.032), prayer * 0.52, 0.88);
     vec3 reefOcean = mix(deepOcean, prayer * 0.74, shallow * 0.45);
     surface = mix(reefOcean, landCol, land);
     surface = mix(surface, uGold, shore * 0.5);
-
-    float dayFactor = 0.86 + 0.16 * smoothstep(-0.22, 0.65, sunDot);
+    float dayFactor = 0.62 + 0.42 * smoothstep(-0.22, 0.65, sunDot);
+    vec3 natural = earth * (0.25 + 0.85 * smoothstep(-0.1, 0.3, sunDot));
+    surface = mix(natural, surface, bandOp);
     surface *= studio * dayFactor * keep;
-  } else if (uMode < 1.5) {
-    // MODE 1: OBSERVATORY (Natural Satellite Day/Night + Twilight + City Shimmer)
-    float dayMask = smoothstep(-5.0, 7.0, alt);
-    float twilightMask = exp(-(alt + 4.0) * (alt + 4.0) / 58.0);
-
-    vec3 dayLand = mix(earth * 1.28, prayer, 0.26) * (1.0 + bump);
-    vec3 dayOcean = mix(vec3(0.025, 0.065, 0.145) + shallow * 0.05, prayer * 0.42, 0.34);
-    vec3 daySurface = mix(dayOcean, dayLand, land);
-
-    vec3 nightOcean = mix(vec3(0.006, 0.01, 0.024), prayer * 0.18, 0.55);
-    vec3 nightLand = mix(vec3(0.016, 0.02, 0.036), prayer * 0.26, 0.6) * (0.85 + 0.3 * relief);
-
-    // Subtle procedural nocturnal civilization glow near temperate/tropical coasts & lowlands
-    float habitable = smoothstep(64.0, 42.0, abs(lat)) * (1.0 - smoothstep(0.55, 0.85, relief));
-    float speckle = fract(sin(dot(floor(uv * vec2(720.0, 360.0)), vec2(12.9898, 78.233))) * 43758.5453);
-    float urban = land * habitable * (shore * 0.65 + smoothstep(0.76, 0.98, speckle) * 0.55);
-    nightLand += vec3(1.0, 0.78, 0.44) * urban * 0.48;
-
-    vec3 nightSurface = mix(nightOcean, nightLand, land);
-    nightSurface = mix(nightSurface, uGold * 0.55, shore * 0.28);
-
-    surface = mix(nightSurface, daySurface, dayMask);
-    surface = mix(surface, prayer * 0.95, twilightMask * 0.46);
-    surface *= studio * keep;
   } else {
-    // MODE 2: ASTROLABE (Engraved Celestial Brass & Obsidian)
+    // MODE 2: ASTROLABE (engraved brass & obsidian)
     vec3 obsidianOcean = mix(vec3(0.014, 0.015, 0.022), prayer * 0.22, 0.68);
     vec3 brassLand = mix(vec3(0.14, 0.115, 0.075), prayer * 0.82, 0.64) * (0.9 + 0.32 * relief + bump);
     surface = mix(obsidianOcean, brassLand, land);
     surface = mix(surface, uGold * 1.08, shore * 0.78);
+    surface = mix(vec3(dot(surface, vec3(0.33))) * vec3(0.8, 0.72, 0.55), surface, bandOp);
     surface *= studio * keep;
   }
 
-  // Ocean solar specular glint
+  // Ocean sun glint
   vec3 halfVec = normalize(sunWorld + viewDir);
-  float spec = pow(max(dot(worldN, halfVec), 0.0), 48.0) * (1.0 - land) * smoothstep(-2.0, 12.0, alt);
-  surface += mix(uSunrise, vec3(1.0, 0.96, 0.88), 0.5) * spec * 0.28 * keep;
+  float nh = max(dot(worldN, halfVec), 0.0);
+  float glint = (pow(nh, 220.0) * 1.6 + pow(nh, 28.0) * 0.18) * (1.0 - land) * (1.0 - ice) * smoothstep(-1.0, 8.0, alt);
+  surface += vec3(1.0, 0.92, 0.78) * glint * (uMode < 0.5 ? 0.9 : 0.3) * keep;
 
-  // Cartographic graticule + Tropics & Polar Circles
   if (uShowGrid > 0.5 || uMode > 1.5) {
-    float gridBoost = uMode > 1.5 ? 1.65 : 1.0;
+    float gridBoost = uMode > 1.5 ? 1.65 : (uMode < 0.5 ? 0.6 : 1.0);
     float latGrid = gridLine(lat, 15.0, 1.15);
     float lngGrid = gridLine(lng, 15.0, 1.15);
     float equator = parallelLine(lat, 0.0, 1.5);
     float tropics = max(parallelLine(lat, 23.436, 1.25), parallelLine(lat, -23.436, 1.25));
     float polars = max(parallelLine(lat, 66.564, 1.2), parallelLine(lat, -66.564, 1.2));
-
     float graticule = max(max(latGrid, lngGrid) * 0.14, max(equator * 0.36, max(tropics * 0.24, polars * 0.2)));
     surface = mix(surface, uGold, clamp(graticule * 0.46 * gridBoost, 0.0, 0.72));
   }
 
-  // Adhan Wavefront curves (exact real-time prayer transition meridians)
+  // Adhan wavefronts: the exact curves where each prayer is beginning right now
   if (uShowWaves > 0.5 && uHasBounds > 0.5) {
-    float pulse = 0.86 + 0.14 * sin(uTime * 2.4 + lat * 0.08);
-    vec3 waveGlow = mix(waveCol, vec3(1.0, 0.96, 0.88), 0.42);
-    surface += waveCol * waveTrail * 0.16 * keep;
-    surface += waveGlow * waveLine * 0.62 * pulse * keep;
+    float pulse = 0.82 + 0.18 * sin(uTime * 2.4 + lat * 0.08);
+    vec3 waveGlow = mix(waveCol, vec3(1.0, 0.97, 0.9), 0.45);
+    surface += waveCol * waveTrail * 0.18 * keep;
+    surface += waveGlow * waveLine * 0.75 * pulse * keep;
   }
 
-  // Solar Sunrise / Sunset terminator fire ring
+  // Flowing colour waves: stripes in prayer-time space drifting westward, the direction
+  // each prayer travels as the Earth turns beneath the sun
+  if (uFlow > 0.001 && uHasBounds > 0.5 && since < 1e5) {
+    float phase = since / 42.0 + uTime * 0.12;
+    float stripe = pow(0.5 + 0.5 * sin(phase * 6.2831853), 3.0);
+    float fadeIn = smoothstep(0.0, 6.0, since);
+    surface += prayer * stripe * fadeIn * uFlow * bandOp * keep * (uMode < 0.5 ? (0.05 + 0.13 * nightness) : 0.16);
+  }
+
+  // Adhan ripples: rings spreading from great cities where the call has just begun
+  for (int i = 0; i < 12; i++) {
+    if (float(i) >= uRippleCount) break;
+    float ang = degrees(acos(clamp(dot(n, normalize(uRippleDir[i])), -1.0, 1.0)));
+    if (ang > 9.0) continue;
+    float strength = uRippleMeta[i].x;
+    vec3 rc = colorForIndex(int(uRippleMeta[i].y + 0.5));
+    float phase = uRippleMeta[i].z;
+    for (int k = 0; k < 3; k++) {
+      float t = fract(uTime * 0.32 + phase + float(k) / 3.0);
+      float radius = t * 7.5;
+      float w = 0.16 + t * 0.35;
+      float ring = exp(-pow((ang - radius) / w, 2.0)) * (1.0 - t) * (1.0 - t);
+      surface += mix(rc, vec3(1.0), 0.3) * ring * 0.85 * strength;
+    }
+    surface += rc * exp(-ang * ang / 0.25) * 0.6 * strength;
+  }
+
+  // Solar terminator fire ring
   float band = exp(-alt * alt / 13.0);
   float core = exp(-alt * alt / 2.1);
   float sunLng = degrees(atan(uSun.z, -uSun.x));
   float delta = mod(lng - sunLng + 180.0, 360.0) - 180.0;
   float morning = smoothstep(8.0, -8.0, delta);
   vec3 ring = mix(uSunset, uSunrise, morning);
-  surface += ring * (band * 0.24 + core * 0.98) * mix(0.45, 1.0, keep);
+  float ringGain = uMode < 0.5 ? 0.4 : 1.0;
+  surface += ring * (band * 0.24 + core * 0.98) * mix(0.45, 1.0, keep) * ringGain;
 
-  // Atmospheric limb Fresnel
-  float fres = pow(1.0 - abs(dot(viewDir, worldN)), 1.85);
-  vec3 limbTint = mix(prayer * 0.65 + uGold * 0.45, uGold, 0.55);
-  surface += limbTint * fres * 0.3;
+  // Atmospheric limb: Rayleigh blue on the lit side, prayer-tinted on the night side
+  float fres = pow(1.0 - abs(dot(viewDir, worldN)), 2.2);
+  float litLimb = smoothstep(-0.25, 0.4, dot(worldN, sunWorld));
+  vec3 limbTint = uMode < 0.5
+    ? mix(prayer * 0.35 + vec3(0.04, 0.06, 0.16), vec3(0.32, 0.56, 1.0), litLimb)
+    : mix(prayer * 0.65 + uGold * 0.45, uGold, 0.55);
+  surface += limbTint * fres * (uMode < 0.5 ? 0.65 : 0.3);
 
   gl_FragColor = vec4(surface, 1.0);
 }
@@ -281,20 +339,26 @@ varying vec3 vWorldPos;
 void main() {
   vec3 normal = normalize(vWorldNormal);
   vec3 viewDir = normalize(cameraPosition - vWorldPos);
-  float fres = pow(1.0 - abs(dot(viewDir, normal)), 2.75);
+  float rim = 1.0 - abs(dot(viewDir, normal));
+  float shell = pow(rim, 3.0);
 
-  float sunAlign = dot(normal, normalize(uSunWorld));
-  float dayGlow = smoothstep(-0.35, 0.75, sunAlign);
-  float twilight = exp(-sunAlign * sunAlign / 0.14);
+  vec3 sunDir = normalize(uSunWorld);
+  float sunAlign = dot(normal, sunDir);
+  float dayGlow = smoothstep(-0.3, 0.6, sunAlign);
+  float twilight = exp(-sunAlign * sunAlign / 0.05);
+  // Forward scattering when looking toward the sun through the limb
+  float forward = pow(max(dot(-viewDir, sunDir), 0.0), 6.0);
 
-  vec3 nightTint = mix(vec3(0.22, 0.30, 0.62), uAccent, 0.35);
-  vec3 dayTint = vec3(0.95, 0.82, 0.54);
-  vec3 duskTint = vec3(1.0, 0.52, 0.34);
+  vec3 rayleigh = vec3(0.30, 0.55, 1.0);
+  vec3 dusk = vec3(1.0, 0.45, 0.22);
+  vec3 nightTint = mix(vec3(0.10, 0.14, 0.34), uAccent, 0.4);
 
-  vec3 glow = mix(nightTint, dayTint, dayGlow);
-  glow = mix(glow, duskTint, twilight * 0.45);
+  vec3 glow = mix(nightTint * 0.7, rayleigh, dayGlow);
+  glow = mix(glow, dusk, twilight * 0.6);
+  glow += vec3(1.0, 0.75, 0.45) * forward * 1.2 * smoothstep(-0.2, 0.2, sunAlign);
 
-  gl_FragColor = vec4(glow, fres * (0.72 + 0.28 * dayGlow));
+  float alpha = shell * (0.25 + 0.85 * dayGlow + twilight * 0.4);
+  gl_FragColor = vec4(glow, alpha);
 }
 `
 

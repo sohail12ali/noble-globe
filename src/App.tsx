@@ -2,12 +2,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WarpSpeed } from './components/ChronosBar'
 import { Hud } from './components/Hud'
 import {
+  DEFAULT_LAYERS,
   PrayerGlobe,
+  type FlyTarget,
   type GlobeHandle,
   type GlobeLayers,
   type GlobeSurfaceMode,
+  type RippleSource,
 } from './globe/PrayerGlobe'
 import { CITIES, nearestCity, type Place } from './lib/cities'
+import { usePrayerField } from './lib/usePrayerField'
+import {
+  deviceTimeZone,
+  grantedPosition,
+  guessHomeCity,
+  loadWorldCities,
+  nearestWorldCity,
+  worldPlace,
+  type WorldCities,
+} from './lib/worldCities'
+import { computeWorldPulse, type WorldPulse } from './lib/worldPulse'
+import { MasjidDisplay } from './tv/MasjidDisplay'
 import { formatCoordinates } from './lib/geo'
 import { PERIOD_IDS, type PeriodId } from './lib/periods'
 import {
@@ -22,14 +37,33 @@ import { soundscape } from './lib/soundscape'
 
 const STORAGE_KEY = 'noble-globe:v2:prefs'
 
+type DisplayMode = 'explore' | 'masjid'
+
+/** Which pieces of interface chrome are showing (each can be hidden / restored). */
+export type Chrome = { brand: boolean; panel: boolean; dock: boolean }
+
+function initialDisplay(): DisplayMode {
+  try {
+    const d = new URLSearchParams(window.location.search).get('display')
+    return d === 'masjid' || d === 'tv' ? 'masjid' : 'explore'
+  } catch {
+    return 'explore'
+  }
+}
+
 type StoredPrefs = {
   method?: MethodId
   madhab?: MadhabId
   highLat?: HighLatId
   use12Hour?: boolean
-  surfaceMode?: GlobeSurfaceMode
+  surfaceMode?: GlobeSurfaceMode | 'observatory'
   layers?: Partial<GlobeLayers>
   saved?: string[]
+  chrome?: Partial<Chrome>
+  /** v2: softer 60% default */
+  bandOpacity2?: number[]
+  flow?: number
+  flowOn?: boolean
 }
 
 function loadPrefs(): StoredPrefs {
@@ -69,7 +103,20 @@ function resolveInitialPlace(): Place {
   } catch {
     // Ignore malformed query params
   }
-  return CITIES[0]
+  // No place in the URL: best offline guess from the device time zone (refined once the atlas loads)
+  const zone = deviceTimeZone()
+  return CITIES.find((c) => c.timeZone === zone) ?? CITIES[0]
+}
+
+/** True when the URL names no place, so the app may pick the visitor's home city itself. */
+function urlHasPlace() {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const city = params.get('city')
+    return (city != null && CITIES.some((c) => c.id === city)) || params.has('lat') || params.has('lng')
+  } catch {
+    return false
+  }
 }
 
 export default function App() {
@@ -81,19 +128,31 @@ export default function App() {
   const [madhab, setMadhab] = useState<MadhabId>(initialPrefs.madhab ?? 'shafi')
   const [highLat, setHighLat] = useState<HighLatId>(initialPrefs.highLat ?? 'recommended')
   const [use12Hour, setUse12Hour] = useState<boolean>(initialPrefs.use12Hour ?? false)
-  const [surfaceMode, setSurfaceMode] = useState<GlobeSurfaceMode>(initialPrefs.surfaceMode ?? 'sacred')
-  const [layers, setLayers] = useState<GlobeLayers>(() => ({
-    qiblaArc: initialPrefs.layers?.qiblaArc ?? true,
-    adhanWaves: initialPrefs.layers?.adhanWaves ?? true,
-    graticule: initialPrefs.layers?.graticule ?? true,
-    cities: initialPrefs.layers?.cities ?? true,
-    subsolar: initialPrefs.layers?.subsolar ?? false,
-  }))
+  const [surfaceMode, setSurfaceMode] = useState<GlobeSurfaceMode>(() => {
+    const stored = initialPrefs.surfaceMode
+    return stored === 'sacred' || stored === 'astrolabe' ? stored : 'earth'
+  })
+  const [layers, setLayers] = useState<GlobeLayers>(() => ({ ...DEFAULT_LAYERS, ...initialPrefs.layers }))
+  const [display, setDisplay] = useState<DisplayMode>(initialDisplay)
+  const [world, setWorld] = useState<WorldCities | null>(null)
+  const [flyTo, setFlyTo] = useState<FlyTarget | null>(null)
+  const [chrome, setChrome] = useState<Chrome>(() => ({ brand: true, panel: true, dock: true, ...initialPrefs.chrome }))
+  const [orbitsOpen, setOrbitsOpen] = useState(false)
+  const [bandOpacity, setBandOpacity] = useState<number[]>(() =>
+    Array.isArray(initialPrefs.bandOpacity2) && initialPrefs.bandOpacity2.length === 6
+      ? initialPrefs.bandOpacity2
+      : [0.6, 0.6, 0.6, 0.6, 0.6, 0.6],
+  )
+  const [flow, setFlow] = useState<number>(initialPrefs.flow ?? 0.6)
+  // Flowing colour waves are opt-in (Configure -> Prayer colour layers)
+  const [flowOn, setFlowOn] = useState<boolean>(initialPrefs.flowOn ?? false)
   const [savedIds, setSavedIds] = useState<Set<string>>(
     () => new Set(initialPrefs.saved ?? ['makkah', 'madinah', 'jerusalem', 'istanbul']),
   )
 
   const [selected, setSelected] = useState<Place>(resolveInitialPlace)
+  /** Cleared the moment the user picks a place themselves */
+  const autoPlaceRef = useRef(!urlHasPlace())
   const [hoverHighlight, setHoverHighlight] = useState<PeriodId | null>(null)
   const [lockedHighlight, setLockedHighlight] = useState<PeriodId | null>(null)
   const [focusNonce, setFocusNonce] = useState(0)
@@ -160,12 +219,16 @@ export default function App() {
         surfaceMode,
         layers,
         saved: [...savedIds],
+        chrome,
+        bandOpacity2: bandOpacity,
+        flow,
+        flowOn,
       }
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     } catch {
       // Ignore storage quota errors
     }
-  }, [highLat, layers, madhab, method, savedIds, surfaceMode, use12Hour])
+  }, [bandOpacity, chrome, flow, flowOn, highLat, layers, madhab, method, savedIds, surfaceMode, use12Hour])
 
   const schedule = useMemo(
     () => getSchedule(selected, now, method, madhab, highLat),
@@ -180,6 +243,91 @@ export default function App() {
     [highLat, madhab, method, pulseBucket],
   )
 
+  // Shared prayer field + 37k-city atlas -> live world pulse and adhan ripples
+  const field = usePrayerField(now, method, madhab, highLat)
+  useEffect(() => {
+    let alive = true
+    loadWorldCities()
+      .then((w) => {
+        if (!alive) return
+        setWorld(w)
+        // Restore a shared atlas city link (?city=w-123)
+        const cityParam = new URLSearchParams(window.location.search).get('city')
+        const m = cityParam ? /^w-(\d+)$/.exec(cityParam) : null
+        if (m && Number(m[1]) < w.count) {
+          setSelected(worldPlace(w, Number(m[1])))
+          setFocusNonce((v) => v + 1)
+          return
+        }
+        if (!autoPlaceRef.current) return
+        const home = guessHomeCity(w)
+        if (home) {
+          setSelected(home)
+          setFocusNonce((v) => v + 1)
+        }
+        // Precise city only if location was already granted to this site (never prompts)
+        void grantedPosition().then((pos) => {
+          if (!pos || !alive || !autoPlaceRef.current) return
+          const near = nearestWorldCity(w, pos.lat, pos.lng, 60)
+          setSelected(
+            near ?? {
+              id: 'here',
+              name: 'Your Location',
+              region: 'Detected on this device',
+              lat: pos.lat,
+              lng: pos.lng,
+              timeZone: deviceTimeZone(),
+            },
+          )
+          setFocusNonce((v) => v + 1)
+        })
+      })
+      .catch(() => {
+        // The globe still works with the curated cities if the atlas fails to load
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const worldBucket = Math.floor(now.getTime() / 5_000)
+  const worldPulse = useMemo<WorldPulse | null>(
+    () => (world && field ? computeWorldPulse(world, field, worldBucket * 5_000) : null),
+    [field, world, worldBucket],
+  )
+
+  const ripples = useMemo<RippleSource[]>(() => {
+    if (!worldPulse) return []
+    return worldPulse.recent.slice(0, 12).map((call) => ({
+      lat: call.place.lat,
+      lng: call.place.lng,
+      period: call.period,
+      strength: Math.max(0.25, 1 - call.minutes / 12) * Math.min(1, 0.45 + Math.log10(call.pop / 4e5) * 0.5),
+    }))
+  }, [worldPulse])
+
+  const toggleChrome = useCallback((key: keyof Chrome | 'all') => {
+    setChrome((prev) => {
+      if (key === 'all') {
+        const anyShown = prev.brand || prev.panel || prev.dock
+        return { brand: !anyShown, panel: !anyShown, dock: !anyShown }
+      }
+      return { ...prev, [key]: !prev[key] }
+    })
+  }, [])
+
+  const switchDisplay = useCallback((next: DisplayMode) => {
+    setDisplay(next)
+    try {
+      const url = new URL(window.location.href)
+      if (next === 'masjid') url.searchParams.set('display', 'masjid')
+      else url.searchParams.delete('display')
+      window.history.replaceState(null, '', url)
+    } catch {
+      // Ignore history restrictions
+    }
+  }, [])
+
   // Keep contemplative soundscape harmony tuned to selected city's active period
   useEffect(() => {
     if (soundOn) {
@@ -193,6 +341,7 @@ export default function App() {
 
   const choose = useCallback(
     (place: Place) => {
+      autoPlaceRef.current = false
       setSelected(place)
       setFocusNonce((value) => value + 1)
       setLocateError(null)
@@ -216,7 +365,7 @@ export default function App() {
   )
 
   function pick(lat: number, lng: number) {
-    const city = nearestCity(lat, lng)
+    const city = nearestCity(lat, lng, 120) ?? (world ? nearestWorldCity(world, lat, lng, 90) : null)
     if (city) {
       choose(city)
       return
@@ -405,11 +554,32 @@ export default function App() {
         case 'Z':
           setZenMode((v) => !v)
           break
+        case 'h':
+        case 'H':
+          toggleChrome('all')
+          break
+        case 'i':
+        case 'I':
+          toggleChrome('panel')
+          break
+        case 'b':
+        case 'B':
+          toggleChrome('dock')
+          break
+        case 'o':
+        case 'O':
+          setOrbitsOpen((v) => !v)
+          break
+        case 'd':
+        case 'D':
+          switchDisplay(display === 'masjid' ? 'explore' : 'masjid')
+          break
         case '?':
           setShortcutsOpen((v) => !v)
           break
         case 'Escape':
           if (shortcutsOpen) setShortcutsOpen(false)
+          else if (orbitsOpen) setOrbitsOpen(false)
           else if (zenMode) setZenMode(false)
           else if (lockedHighlight) setLockedHighlight(null)
           break
@@ -424,84 +594,132 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [lockedHighlight, returnLive, shortcutsOpen, toggleLayer, toggleSound, zenMode])
+  }, [display, lockedHighlight, orbitsOpen, returnLive, shortcutsOpen, switchDisplay, toggleChrome, toggleLayer, toggleSound, zenMode])
 
   const effectiveHighlight = hoverHighlight ?? lockedHighlight
 
+  const isMasjid = display === 'masjid'
+
   return (
-    <div className="app">
+    <div className={isMasjid ? 'app is-masjid' : 'app'}>
       <PrayerGlobe
         now={now}
         places={CITIES}
         selected={selected}
         savedIds={savedIds}
         markerPeriod={pulse.periodsByCity}
-        highlight={effectiveHighlight}
+        highlight={isMasjid ? null : effectiveHighlight}
         selectedPeriod={schedule.current}
-        spin={spin}
+        spin={isMasjid ? true : spin}
+        spinSpeed={isMasjid ? 0.03 : 0.065}
         compact={compact}
         zenMode={zenMode}
-        surfaceMode={surfaceMode}
-        layers={layers}
-        method={method}
-        madhab={madhab}
-        highLat={highLat}
+        surfaceMode={isMasjid ? 'earth' : surfaceMode}
+        layers={
+          isMasjid
+            ? { ...layers, cities: false, graticule: false, qiblaArc: true, cityLights: true, ripples: true, sky: true }
+            : layers
+        }
+        field={field}
+        world={world}
+        ripples={ripples}
+        framing={
+          isMasjid
+            ? { x: compact ? 0 : -0.5, y: compact ? 0.45 : -0.02, zoom: compact ? 3.9 : 3.55 }
+            : !chrome.panel || zenMode
+              ? { x: 0, y: compact ? 0.2 : 0.02, zoom: compact ? 3.65 : chrome.dock ? 4.1 : 3.85 }
+              : undefined
+        }
+        flyTo={flyTo}
+        bandOpacity={isMasjid ? [0.6, 0.6, 0.6, 0.6, 0.6, 0.6] : bandOpacity}
+        flow={!isMasjid && flowOn ? flow : 0}
         focusNonce={focusNonce}
         zoomRef={zoomRef}
         onSelect={choose}
         onPick={pick}
       />
       <div className="vignette" />
-      <Hud
-        now={now}
-        isLive={isLive}
-        warp={warp}
-        selected={selected}
-        savedIds={savedIds}
-        schedule={schedule}
-        pulse={pulse}
-        method={method}
-        madhab={madhab}
-        highLat={highLat}
-        use12Hour={use12Hour}
-        spin={spin}
-        soundOn={soundOn}
-        zenMode={zenMode}
-        chronosOpen={chronosOpen}
-        surfaceMode={surfaceMode}
-        layers={layers}
-        highlight={effectiveHighlight}
-        lockedHighlight={lockedHighlight}
-        locateError={locateError}
-        copiedShare={copiedShare}
-        shortcutsOpen={shortcutsOpen}
-        onSelect={choose}
-        onToggleSave={toggleSave}
-        onShare={sharePlace}
-        onMethod={setMethod}
-        onMadhab={setMadhab}
-        onHighLat={setHighLat}
-        onToggle12Hour={() => setUse12Hour((v) => !v)}
-        onHoverHighlight={setHoverHighlight}
-        onLockHighlight={lockHighlight}
-        onToggleSpin={() => setSpin((v) => !v)}
-        onToggleSound={toggleSound}
-        onToggleZen={() => setZenMode((v) => !v)}
-        onToggleChronos={() => setChronosOpen((v) => !v)}
-        onToggleShortcuts={() => setShortcutsOpen((v) => !v)}
-        onSurfaceMode={setSurfaceMode}
-        onToggleLayer={toggleLayer}
-        onZoom={(direction) => zoomRef.current?.zoom(direction)}
-        onFaceKaaba={() => zoomRef.current?.faceKaaba()}
-        onResetTilt={() => zoomRef.current?.resetTilt()}
-        onLocate={locate}
-        onScrubFraction={scrubFraction}
-        onShiftDays={shiftDays}
-        onJumpDate={jumpDate}
-        onJumpPreset={jumpPreset}
-        onSetWarp={handleSetWarp}
-        onReturnLive={returnLive}
-      />
+      {isMasjid ? (
+        <MasjidDisplay
+          now={now}
+          method={method}
+          madhab={madhab}
+          highLat={highLat}
+          use12Hour={use12Hour}
+          world={world}
+          worldPulse={worldPulse}
+          onPlace={choose}
+          onFlyTo={(lat, lng, zoom) => setFlyTo({ lat, lng, zoom, nonce: Date.now() })}
+          onMethod={setMethod}
+          onMadhab={setMadhab}
+          onToggle12Hour={() => setUse12Hour((v) => !v)}
+          onExit={() => switchDisplay('explore')}
+        />
+      ) : (
+        <Hud
+          now={now}
+          isLive={isLive}
+          warp={warp}
+          selected={selected}
+          savedIds={savedIds}
+          schedule={schedule}
+          pulse={pulse}
+          worldPulse={worldPulse}
+          world={world}
+          method={method}
+          madhab={madhab}
+          highLat={highLat}
+          use12Hour={use12Hour}
+          spin={spin}
+          soundOn={soundOn}
+          zenMode={zenMode}
+          chronosOpen={chronosOpen}
+          surfaceMode={surfaceMode}
+          layers={layers}
+          highlight={effectiveHighlight}
+          lockedHighlight={lockedHighlight}
+          locateError={locateError}
+          copiedShare={copiedShare}
+          shortcutsOpen={shortcutsOpen}
+          onSelect={choose}
+          onToggleSave={toggleSave}
+          onShare={sharePlace}
+          onMethod={setMethod}
+          onMadhab={setMadhab}
+          onHighLat={setHighLat}
+          onToggle12Hour={() => setUse12Hour((v) => !v)}
+          onHoverHighlight={setHoverHighlight}
+          onLockHighlight={lockHighlight}
+          onToggleSpin={() => setSpin((v) => !v)}
+          onToggleSound={toggleSound}
+          onToggleZen={() => setZenMode((v) => !v)}
+          onToggleChronos={() => setChronosOpen((v) => !v)}
+          onToggleShortcuts={() => setShortcutsOpen((v) => !v)}
+          onSurfaceMode={setSurfaceMode}
+          onToggleLayer={toggleLayer}
+          onZoom={(direction) => zoomRef.current?.zoom(direction)}
+          onFaceKaaba={() => zoomRef.current?.faceKaaba()}
+          onResetTilt={() => zoomRef.current?.resetTilt()}
+          onLocate={locate}
+          onScrubFraction={scrubFraction}
+          onShiftDays={shiftDays}
+          onJumpDate={jumpDate}
+          onJumpPreset={jumpPreset}
+          onSetWarp={handleSetWarp}
+          onReturnLive={returnLive}
+          onOpenMasjid={() => switchDisplay('masjid')}
+          chrome={chrome}
+          onToggleChrome={toggleChrome}
+          orbitsOpen={orbitsOpen}
+          onToggleOrbits={() => setOrbitsOpen((v) => !v)}
+          bandOpacity={bandOpacity}
+          onBandOpacity={(i, v) => setBandOpacity((prev) => prev.map((x, k) => (k === i ? v : x)))}
+          flow={flow}
+          onFlow={setFlow}
+          flowOn={flowOn}
+          onFlowOn={setFlowOn}
+        />
+      )}
     </div>
   )
 }

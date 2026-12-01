@@ -167,17 +167,101 @@ export type LunarInfo = {
   waxing: boolean
 }
 
+const J2000_MS = Date.UTC(2000, 0, 1, 12, 0, 0)
+const norm360 = (x: number) => ((x % 360) + 360) % 360
+
+/** Greenwich mean sidereal time in degrees. */
+export function gmstDeg(date: Date) {
+  const d = (date.getTime() - J2000_MS) / 86_400_000
+  return norm360(280.46061837 + 360.98564736629 * d)
+}
+
 /**
- * Astronomical synodic lunar phase calculation referenced to J2000 new moon epoch.
+ * Low-precision geocentric lunar position (Meeus ch. 47, main terms; ~0.3° accuracy),
+ * returned as the sublunar point on Earth plus ecliptic longitude for phase work.
+ */
+export function moonPosition(date: Date) {
+  const d = (date.getTime() - J2000_MS) / 86_400_000
+  const L = norm360(218.316 + 13.176396 * d)
+  const M = norm360(134.963 + 13.064993 * d) * DEG
+  const Ms = norm360(357.529 + 0.98560028 * d) * DEG
+  const D = norm360(297.85 + 12.190749 * d) * DEG
+  const F = norm360(93.272 + 13.22935 * d) * DEG
+
+  const lon =
+    L +
+    6.289 * Math.sin(M) -
+    1.274 * Math.sin(M - 2 * D) +
+    0.658 * Math.sin(2 * D) -
+    0.186 * Math.sin(Ms) -
+    0.059 * Math.sin(2 * M - 2 * D) -
+    0.057 * Math.sin(M - 2 * D + Ms) +
+    0.053 * Math.sin(M + 2 * D) +
+    0.046 * Math.sin(2 * D - Ms) +
+    0.041 * Math.sin(M - Ms) -
+    0.035 * Math.sin(D) -
+    0.031 * Math.sin(M + Ms) -
+    0.015 * Math.sin(2 * F - 2 * D) +
+    0.011 * Math.sin(M - 4 * D)
+  const lat =
+    5.128 * Math.sin(F) +
+    0.281 * Math.sin(M + F) -
+    0.278 * Math.sin(F - M) -
+    0.173 * Math.sin(F - 2 * D) -
+    0.055 * Math.sin(F - M + 2 * D) -
+    0.046 * Math.sin(F - M - 2 * D) +
+    0.033 * Math.sin(F + 2 * D)
+  const distanceKm = 385_001 - 20_905 * Math.cos(M) - 3_699 * Math.cos(2 * D - M) - 2_956 * Math.cos(2 * D)
+
+  const eps = (23.439 - 0.0000004 * d) * DEG
+  const lr = lon * DEG
+  const br = lat * DEG
+  const ra = Math.atan2(Math.sin(lr) * Math.cos(eps) - Math.tan(br) * Math.sin(eps), Math.cos(lr))
+  const dec = Math.asin(Math.sin(br) * Math.cos(eps) + Math.cos(br) * Math.sin(eps) * Math.sin(lr))
+
+  let subLng = norm360((ra * 180) / Math.PI - gmstDeg(date))
+  if (subLng > 180) subLng -= 360
+  // Sun ecliptic longitude for the elongation (phase)
+  const sunL = norm360(280.46 + 0.9856474 * d)
+  const sunLon = sunL + 1.915 * Math.sin(Ms) + 0.02 * Math.sin(2 * Ms)
+
+  return {
+    lat: (dec * 180) / Math.PI,
+    lng: subLng,
+    distanceKm,
+    eclipticLon: norm360(lon),
+    sunEclipticLon: norm360(sunLon),
+  }
+}
+
+/** Earth-fixed direction of the moon, in the same space as latLngToVector. */
+export function moonVector(date: Date, target = new THREE.Vector3()) {
+  const { lat, lng } = moonPosition(date)
+  return target.copy(latLngToVector(lat, lng))
+}
+
+/** Altitude / azimuth (degrees, azimuth clockwise from north) of a body with sub-point (bLat, bLng). */
+export function horizonCoords(lat: number, lng: number, bLat: number, bLng: number) {
+  const phi = lat * DEG
+  const dec = bLat * DEG
+  const H = (lng - bLng) * DEG
+  const sinAlt = Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H)
+  const alt = Math.asin(THREE.MathUtils.clamp(sinAlt, -1, 1))
+  const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(H))
+  return { alt: alt / DEG, az: norm360(az / DEG) }
+}
+
+/**
+ * Lunar phase from the true Sun–Moon elongation (not a mean synodic month),
+ * so crescents line up with the 3D moon rendered in the sky.
  */
 export function getLunarInfo(date: Date): LunarInfo {
   const SYNODIC_DAYS = 29.530588853
-  // Known astronomical New Moon: Jan 6, 2000 18:14 UTC
-  const KNOWN_NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0)
-  const elapsedDays = (date.getTime() - KNOWN_NEW_MOON_MS) / 86_400_000
-  const phase = (((elapsedDays / SYNODIC_DAYS) % 1) + 1) % 1
+  const moon = moonPosition(date)
+  const elong = norm360(moon.eclipticLon - moon.sunEclipticLon)
+  const phase = elong / 360
   const ageDays = phase * SYNODIC_DAYS
-  const illumination = 0.5 * (1 - Math.cos(2 * Math.PI * phase))
+  const illumination = 0.5 * (1 - Math.cos(elong * DEG))
   const waxing = phase < 0.5
 
   let name = 'New Moon'
