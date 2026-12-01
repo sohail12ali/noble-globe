@@ -1,7 +1,8 @@
 import { Canvas } from '@react-three/fiber'
-import { useRef, useState, type CSSProperties, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ComponentProps } from 'react'
 import * as THREE from 'three'
 import { PERIODS } from '../lib/periods'
+import { NobleMark } from '../components/Icons'
 import {
   GlobeScene,
   type GlobeHandle,
@@ -20,6 +21,14 @@ export function PrayerGlobe(props: BaseSceneProps) {
   const hoverBadgeRef = useRef<HTMLDivElement | null>(null)
   const flareRef = useRef<HTMLDivElement | null>(null)
   const [hovered, setHovered] = useState<HoveredCityInfo>(null)
+  const [ready, setReady] = useState(false)
+  // Never hold the splash longer than 12 s, even if the Earth texture fails to load
+  useEffect(() => {
+    const id = window.setTimeout(() => setReady(true), 12_000)
+    return () => window.clearTimeout(id)
+  }, [])
+  // Phones: cap pixel density; the sky, cloud and Earth shaders are per-pixel work
+  const [maxDpr] = useState(() => (window.matchMedia('(max-width: 760px)').matches ? 1.5 : 2))
 
   const selectedPeriodInfo = PERIODS[props.selectedPeriod]
   const hoveredPeriodInfo = hovered ? PERIODS[hovered.period] : null
@@ -29,7 +38,7 @@ export function PrayerGlobe(props: BaseSceneProps) {
       <Canvas
         className="globe-canvas"
         camera={{ position: [0, 0.26, 4.35], fov: 32, near: 0.05, far: 180 }}
-        dpr={[1, 2]}
+        dpr={[1, maxDpr]}
         gl={{
           antialias: true,
           alpha: true,
@@ -48,8 +57,18 @@ export function PrayerGlobe(props: BaseSceneProps) {
           hoverBadgeRef={hoverBadgeRef}
           flareRef={flareRef}
           onHoverCity={setHovered}
+          onReady={() => setReady(true)}
         />
       </Canvas>
+
+      <div className={`globe-splash ${ready ? 'is-ready' : ''}`} aria-hidden={ready}>
+        <div className="splash-mark">
+          <NobleMark size={84} />
+          <span className="splash-orbit" />
+        </div>
+        <p className="splash-title">Noble Salah</p>
+        <p className="splash-sub">Preparing the living Earth…</p>
+      </div>
 
       {/* Lens flare: positioned every frame along the sun -> screen-centre axis */}
       <div ref={flareRef} className="lens-flare" aria-hidden="true">

@@ -111,6 +111,8 @@ type SceneProps = {
   onHoverCity: (info: HoveredCityInfo) => void
   onSelect: (place: Place) => void
   onPick: (lat: number, lng: number) => void
+  /** Fired once the Earth texture is in and a frame has been drawn with it */
+  onReady?: () => void
 }
 
 export function GlobeScene({
@@ -142,7 +144,9 @@ export function GlobeScene({
   onHoverCity,
   onSelect,
   onPick,
+  onReady,
 }: SceneProps) {
+  const readyRef = useRef<'waiting' | 'textured' | 'done'>('waiting')
   const gl = useThree((state) => state.gl)
   const camera = useThree((state) => state.camera)
   const size = useThree((state) => state.size)
@@ -392,6 +396,7 @@ export function GlobeScene({
       earth = texture
       material.uniforms.uEarth.value = texture
       material.uniforms.uHasEarth.value = 1
+      if (readyRef.current === 'waiting') readyRef.current = 'textured'
     })
     return () => {
       earth?.dispose()
@@ -481,6 +486,11 @@ export function GlobeScene({
   const targetGroupY = framing?.y ?? (compact ? 0.56 : 0.04)
 
   useFrame((_, rawDelta) => {
+    if (readyRef.current === 'textured') {
+      readyRef.current = 'done'
+      // Let this frame reach the screen before lifting the splash
+      requestAnimationFrame(() => onReady?.())
+    }
     const delta = Math.min(rawDelta, 0.1)
     const globe = group.current
     if (!globe) return
