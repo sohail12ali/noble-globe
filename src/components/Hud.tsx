@@ -21,7 +21,12 @@ import {
   type PrayerSchedule,
 } from '../lib/prayer'
 import { MoonDisc, QiblaAstrolabe, SolarHorizonChart } from './CelestialGraphics'
+import { searchWorld, type WorldCities } from '../lib/worldCities'
+import { formatAgo, formatIn, formatPopulation, type WorldPulse } from '../lib/worldPulse'
 import { ChronosBar, type WarpSpeed } from './ChronosBar'
+import { OrbitsCard } from './Orbits'
+import { LayerControls } from './LayerControls'
+import type { Chrome } from '../App'
 
 type InspectorTab = 'schedule' | 'sky' | 'configure'
 
@@ -33,6 +38,8 @@ type HudProps = {
   savedIds: Set<string>
   schedule: PrayerSchedule
   pulse: GlobalPulse
+  worldPulse: WorldPulse | null
+  world: WorldCities | null
   method: MethodId
   madhab: MadhabId
   highLat: HighLatId
@@ -74,6 +81,17 @@ type HudProps = {
   onJumpPreset: (preset: 'marchEq' | 'juneSol' | 'septEq' | 'decSol') => void
   onSetWarp: (speed: WarpSpeed) => void
   onReturnLive: () => void
+  onOpenMasjid: () => void
+  chrome: Chrome
+  onToggleChrome: (key: keyof Chrome | 'all') => void
+  orbitsOpen: boolean
+  onToggleOrbits: () => void
+  bandOpacity: number[]
+  onBandOpacity: (index: number, value: number) => void
+  flow: number
+  onFlow: (value: number) => void
+  flowOn: boolean
+  onFlowOn: (on: boolean) => void
 }
 
 export function Hud({
@@ -84,6 +102,8 @@ export function Hud({
   savedIds,
   schedule,
   pulse,
+  worldPulse,
+  world,
   method,
   madhab,
   highLat,
@@ -125,7 +145,19 @@ export function Hud({
   onJumpPreset,
   onSetWarp,
   onReturnLive,
+  onOpenMasjid,
+  chrome,
+  onToggleChrome,
+  orbitsOpen,
+  onToggleOrbits,
+  bandOpacity,
+  onBandOpacity,
+  flow,
+  onFlow,
+  flowOn,
+  onFlowOn,
 }: HudProps) {
+  const [layersOpen, setLayersOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [regionGroup, setRegionGroup] = useState<RegionGroup>('all')
   const [tab, setTab] = useState<InspectorTab>('schedule')
@@ -160,6 +192,12 @@ export function Hud({
     })
   }, [query, regionGroup, savedIds])
 
+  const worldMatches = useMemo(() => {
+    if (!world || query.trim().length < 2) return []
+    const curated = new Set(cities.map((c) => `${c.name.toLowerCase()}|${c.region.toLowerCase()}`))
+    return searchWorld(world, query, 14).filter((p) => !curated.has(`${p.name.toLowerCase()}|${p.region.toLowerCase()}`))
+  }, [cities, query, world])
+
   useEffect(() => {
     const node = document.getElementById(`city-${selected.id}`)
     node?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
@@ -179,6 +217,8 @@ export function Hud({
   const isSaved = savedIds.has(selected.id)
   const totalCities = CITIES.length
   const nextGlobal = pulse.imminent[0] ?? null
+  const nowCalling = worldPulse?.recent[0] ?? null
+  const nextWorld = worldPulse?.upcoming[0] ?? null
 
   if (zenMode) {
     return (
@@ -205,42 +245,116 @@ export function Hud({
     )
   }
 
+  const anyChrome = chrome.brand || chrome.panel || chrome.dock
+
   return (
-    <div className="ui">
+    <div className={`ui ${chrome.brand ? '' : 'hide-brand'} ${chrome.panel ? '' : 'hide-panel'} ${chrome.dock ? '' : 'hide-dock'}`}>
+      <nav className="chrome-bar" aria-label="Show or hide interface">
+        <button type="button" aria-pressed={chrome.brand} onClick={() => onToggleChrome('brand')} title="Header & world pulse">
+          Header
+        </button>
+        <button type="button" aria-pressed={chrome.dock} onClick={() => onToggleChrome('dock')} title="Controls & cities dock (B)">
+          Dock
+        </button>
+        <button type="button" aria-pressed={chrome.panel} onClick={() => onToggleChrome('panel')} title="Inspector (I)">
+          Inspector
+        </button>
+        <button type="button" aria-pressed={orbitsOpen} onClick={onToggleOrbits} title="Every system in its orbit (O)">
+          Orbits
+        </button>
+        <button type="button" className="is-clean" onClick={() => onToggleChrome('all')} title="Clean screen (H)">
+          {anyChrome ? 'Hide all' : 'Show all'}
+        </button>
+      </nav>
+
+      {!chrome.panel ? (
+        <button
+          type="button"
+          className="panel-tab"
+          style={{ '--period': period.color } as CSSProperties}
+          onClick={() => onToggleChrome('panel')}
+          title="Open the inspector (I)"
+        >
+          <span className="swatch" style={{ '--swatch': period.color } as CSSProperties} />
+          <span className="panel-tab-place">{selected.name}</span>
+          <strong>{period.label}</strong>
+          <span className="panel-tab-time">{formatClock(now, schedule.timeZone, use12Hour)}</span>
+          <span className="panel-tab-next">
+            {next.label} {formatShortCountdown(schedule.nextAt - now.getTime())}
+          </span>
+          <span aria-hidden="true">‹</span>
+        </button>
+      ) : null}
+
+      {orbitsOpen ? <OrbitsCard onClose={onToggleOrbits} /> : null}
+
       <header className="brand">
+        <button type="button" className="collapse-chip" onClick={() => onToggleChrome('brand')} title="Hide header">
+          –
+        </button>
         <div className="brand-lockup">
           <StarMark />
           <div>
-            <p className="eyebrow">Noble Globe · Observatory II</p>
-            <h1>Namaz</h1>
+            <p className="eyebrow">Noble Salah · Living Globe</p>
+            <h1>Salah</h1>
           </div>
           <p className="arabic" lang="ar">
             الصلاة
           </p>
         </div>
         <p className="lede">
-          Every meridian colored by the prayer it inhabits — with live Adhan wavefronts, Qibla geodesics, and solar twilight sweeping across the Earth.
+          A living Earth where every city glows in the prayer it is keeping — watch the Adhan roll across {worldPulse ? worldPulse.totalCities.toLocaleString() : 'thousands of'} cities, beneath the true sun and moon.
         </p>
 
         {/* World Pulse Radar: Global distribution + Next Imminent Adhan */}
         <div className="world-pulse">
-          <div className="pulse-bar" aria-label="Distribution of world cities by active prayer">
+          <div className="pulse-bar" aria-label="Share of the world's urban population in each prayer">
             {PERIOD_LIST.map((item) => {
-              const count = pulse.counts[item.id]
-              if (count === 0) return null
+              const share = worldPulse
+                ? worldPulse.popCounts[item.id] / Math.max(1, worldPulse.totalPop)
+                : pulse.counts[item.id] / totalCities
+              if (share === 0) return null
               return (
                 <span
                   key={item.id}
-                  style={{
-                    width: `${(count / totalCities) * 100}%`,
-                    background: item.color,
-                  }}
-                  title={`${item.label}: ${count} cities`}
+                  style={{ width: `${share * 100}%`, background: item.color }}
+                  title={
+                    worldPulse
+                      ? `${item.label}: ${formatPopulation(worldPulse.popCounts[item.id])} people · ${worldPulse.cityCounts[item.id].toLocaleString()} cities`
+                      : `${item.label}: ${pulse.counts[item.id]} cities`
+                  }
                 />
               )
             })}
           </div>
-          {nextGlobal ? (
+          {nowCalling ? (
+            <button
+              type="button"
+              className="imminent-pill is-live"
+              onClick={() => onSelect(nowCalling.place)}
+              title="The adhan has just begun here: fly to it"
+            >
+              <span className="live-dot" style={{ '--swatch': PERIODS[nowCalling.period].color } as CSSProperties} />
+              <span className="imminent-label">Calling now</span>
+              <strong>{PERIODS[nowCalling.period].label}</strong>
+              <span>in {nowCalling.place.name}</span>
+              <span className="imminent-timer">{formatAgo(nowCalling.minutes)}</span>
+            </button>
+          ) : null}
+          {nextWorld ? (
+            <button
+              type="button"
+              className="imminent-pill"
+              onClick={() => onSelect(nextWorld.place)}
+              title="Click to fly to the next great city to hear the adhan"
+            >
+              <span className="swatch" style={{ '--swatch': PERIODS[nextWorld.period].color } as CSSProperties} />
+              <span className="imminent-label">Next call</span>
+              <strong>{PERIODS[nextWorld.period].label}</strong>
+              <span>in {nextWorld.place.name}</span>
+              <span className="imminent-timer">{formatIn(nextWorld.minutes)}</span>
+            </button>
+          ) : nextGlobal ? (
             <button
               type="button"
               className="imminent-pill"
@@ -280,8 +394,8 @@ export function Hud({
           <div className="tools mode-pills" role="group" aria-label="Globe surface style">
             {(
               [
-                ['sacred', 'Sacred'],
-                ['observatory', 'Day/Night'],
+                ['earth', 'Living Earth'],
+                ['sacred', 'Prayer Bands'],
                 ['astrolabe', 'Astrolabe'],
               ] as const
             ).map(([id, label]) => (
@@ -295,6 +409,31 @@ export function Hud({
                 {label}
               </button>
             ))}
+          </div>
+
+          <div className="tools layers-anchor">
+            <button
+              type="button"
+              className="tool"
+              aria-pressed={layersOpen}
+              onClick={() => setLayersOpen((v) => !v)}
+              title="Prayer colour layers: opacity & flow"
+            >
+              Layers ▾
+            </button>
+            {layersOpen ? (
+              <div className="layers-pop" role="dialog" aria-label="Prayer colour layers">
+                <p className="eyebrow">Prayer colour layers</p>
+                <LayerControls
+                  bandOpacity={bandOpacity}
+                  onBandOpacity={onBandOpacity}
+                  flowOn={flowOn}
+                  onFlowOn={onFlowOn}
+                  flow={flow}
+                  onFlow={onFlow}
+                />
+              </div>
+            ) : null}
           </div>
 
           <div className="tools">
@@ -344,6 +483,14 @@ export function Hud({
             </button>
             <button
               type="button"
+              className="tool is-gold"
+              onClick={onOpenMasjid}
+              title="Full-screen mosque dashboard for a TV (D)"
+            >
+              Masjid TV
+            </button>
+            <button
+              type="button"
               className="tool icon"
               aria-pressed={shortcutsOpen}
               onClick={onToggleShortcuts}
@@ -357,6 +504,9 @@ export function Hud({
       </div>
 
       <aside className="panel" style={{ '--period': period.color } as CSSProperties}>
+        <button type="button" className="collapse-chip panel-collapse" onClick={() => onToggleChrome('panel')} title="Collapse inspector (I)">
+          ›
+        </button>
         <div className="panel-header">
           <div className="panel-place">
             <div className="date-row">
@@ -591,6 +741,7 @@ export function Hud({
 
         {tab === 'configure' ? (
           <div className="panel-body settings">
+            <p className="settings-section">Calculation</p>
             <label className="field">
               <span>Calculation Authority</span>
               <select value={method} onChange={(event) => onMethod(event.target.value as MethodId)}>
@@ -638,15 +789,50 @@ export function Hud({
               <small>{highLatInfo?.detail}</small>
             </label>
 
+            <p className="settings-section">Globe style</p>
+            <div className="field">
+              <span>Surface</span>
+              <div className="segmented" role="group" aria-label="Globe surface style">
+                {(
+                  [
+                    ['earth', 'Living Earth'],
+                    ['sacred', 'Prayer Bands'],
+                    ['astrolabe', 'Astrolabe'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={surfaceMode === id} onClick={() => onSurfaceMode(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <span>Prayer colour layers</span>
+              <LayerControls
+                bandOpacity={bandOpacity}
+                onBandOpacity={onBandOpacity}
+                flowOn={flowOn}
+                onFlowOn={onFlowOn}
+                flow={flow}
+                onFlow={onFlow}
+              />
+            </div>
+
+            <p className="settings-section">Layers</p>
             <div className="field">
               <span>3D Observatory Layers</span>
               <div className="layer-toggles">
                 {(
                   [
-                    ['qiblaArc', '3D Qibla Geodesic Arc'],
+                    ['cityLights', '37k City Lights (prayer-colored)'],
+                    ['ripples', 'Adhan Ripples from Great Cities'],
                     ['adhanWaves', 'Live Adhan Wavefront Curves'],
+                    ['clouds', 'Living Clouds'],
+                    ['sky', 'Sun, Moon & Milky Way'],
+                    ['qiblaArc', '3D Qibla Geodesic Arc'],
+                    ['cities', 'Curated City Beacons'],
                     ['graticule', 'Coordinate Graticule & Tropics'],
-                    ['cities', 'Global City Beacons'],
                     ['subsolar', 'Subsolar Zenith Marker'],
                   ] as const
                 ).map(([key, label]) => (
@@ -666,12 +852,59 @@ export function Hud({
           </div>
         ) : null}
 
+        {tab === 'configure' ? (
+          <div className="panel-body settings settings-tail">
+            <p className="settings-section">Interface</p>
+            <div className="field">
+              <span>Show on screen</span>
+              <div className="layer-toggles">
+                {(
+                  [
+                    ['brand', 'Header & world pulse'],
+                    ['dock', 'Controls & city dock'],
+                    ['panel', 'Inspector panel'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button key={key} type="button" className="layer-row" aria-pressed={chrome[key]} onClick={() => onToggleChrome(key)}>
+                    <span>{label}</span>
+                    <span className="layer-indicator">{chrome[key] ? 'On' : 'Off'}</span>
+                  </button>
+                ))}
+                <button type="button" className="layer-row" aria-pressed={spin} onClick={onToggleSpin}>
+                  <span>Auto-rotate globe</span>
+                  <span className="layer-indicator">{spin ? 'On' : 'Off'}</span>
+                </button>
+                <button type="button" className="layer-row" aria-pressed={use12Hour} onClick={onToggle12Hour}>
+                  <span>12-hour clock</span>
+                  <span className="layer-indicator">{use12Hour ? 'On' : 'Off'}</span>
+                </button>
+                <button type="button" className="layer-row" aria-pressed={soundOn} onClick={onToggleSound}>
+                  <span>Contemplative soundscape</span>
+                  <span className="layer-indicator">{soundOn ? 'On' : 'Off'}</span>
+                </button>
+              </div>
+            </div>
+
+            <p className="settings-section">Masjid TV</p>
+            <div className="field">
+              <span>A full-screen dashboard for the prayer hall: iqamah times, Jumu'ah, silence-phones screen, world feed.</span>
+              <button type="button" className="mini-action" onClick={onOpenMasjid}>
+                Open Masjid TV display
+              </button>
+              <small>Tip: bookmark <code>?display=masjid</code> on the mosque TV.</small>
+            </div>
+          </div>
+        ) : null}
+
         <p className="fine">
           Astronomical calculation. Local mosque congregation times may vary by a few minutes.
         </p>
       </aside>
 
       <div className="bottom-stack">
+        <button type="button" className="collapse-chip dock-collapse" onClick={() => onToggleChrome('dock')} title="Hide dock (B)">
+          ⌄
+        </button>
         {chronosOpen || !isLive ? (
           <ChronosBar
             now={now}
@@ -723,7 +956,7 @@ export function Hud({
                 ref={searchInputRef}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search 60+ cities… (/)"
+                placeholder={world ? `Search ${world.count.toLocaleString()} cities… (/)` : 'Search cities… (/)'}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -744,7 +977,7 @@ export function Hud({
           </div>
 
           <div className="rail">
-            {cities.length === 0 ? (
+            {cities.length === 0 && worldMatches.length === 0 ? (
               <p className="empty">
                 {regionGroup === 'saved'
                   ? 'Star any city in the inspector (☆) to pin it here.'
@@ -767,6 +1000,20 @@ export function Hud({
                 </button>
               )
             })}
+            {worldMatches.map((city) => (
+              <button
+                key={city.id}
+                id={`city-${city.id}`}
+                type="button"
+                className={`is-world ${city.id === selected.id ? 'is-on' : ''}`}
+                onClick={() => onSelect(city)}
+                title={`${city.name}, ${city.region}`}
+              >
+                <span className="rail-dot" aria-hidden="true" />
+                {city.name}
+                <small>{city.region}</small>
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -794,6 +1041,11 @@ export function Hud({
               <div><dt><kbd>L</kbd></dt><dd>Return immediately to Live Earth</dd></div>
               <div><dt><kbd>M</kbd></dt><dd>Toggle contemplative soundscape</dd></div>
               <div><dt><kbd>Z</kbd></dt><dd>Toggle Cinema / Zen mode</dd></div>
+              <div><dt><kbd>D</kbd></dt><dd>Masjid TV dashboard</dd></div>
+              <div><dt><kbd>H</kbd></dt><dd>Hide / show all interface</dd></div>
+              <div><dt><kbd>I</kbd> · <kbd>B</kbd></dt><dd>Toggle inspector · dock</dd></div>
+              <div><dt><kbd>O</kbd></dt><dd>Every system in its orbit</dd></div>
+              <div><dt>Scroll</dt><dd>Zoom out to the Moon and Sun</dd></div>
               <div><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Isolate Fajr through Isha band</dd></div>
             </dl>
           </div>

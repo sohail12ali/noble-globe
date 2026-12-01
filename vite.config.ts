@@ -3,6 +3,8 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // GitHub Pages serves the site from /<repo>/; local dev and other hosts use the root
+  base: process.env.PAGES_BASE ?? '/',
   plugins: [react()],
   build: {
     chunkSizeWarningLimit: 1100,

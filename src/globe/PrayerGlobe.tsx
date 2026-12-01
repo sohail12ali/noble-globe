@@ -12,12 +12,13 @@ import {
 
 type BaseSceneProps = Omit<
   ComponentProps<typeof GlobeScene>,
-  'selectedBadgeRef' | 'hoverBadgeRef' | 'onHoverCity'
+  'selectedBadgeRef' | 'hoverBadgeRef' | 'flareRef' | 'onHoverCity'
 >
 
 export function PrayerGlobe(props: BaseSceneProps) {
   const selectedBadgeRef = useRef<HTMLDivElement | null>(null)
   const hoverBadgeRef = useRef<HTMLDivElement | null>(null)
+  const flareRef = useRef<HTMLDivElement | null>(null)
   const [hovered, setHovered] = useState<HoveredCityInfo>(null)
 
   const selectedPeriodInfo = PERIODS[props.selectedPeriod]
@@ -27,7 +28,7 @@ export function PrayerGlobe(props: BaseSceneProps) {
     <>
       <Canvas
         className="globe-canvas"
-        camera={{ position: [0, 0.26, 4.35], fov: 32, near: 0.1, far: 55 }}
+        camera={{ position: [0, 0.26, 4.35], fov: 32, near: 0.05, far: 180 }}
         dpr={[1, 2]}
         gl={{
           antialias: true,
@@ -45,9 +46,18 @@ export function PrayerGlobe(props: BaseSceneProps) {
           {...props}
           selectedBadgeRef={selectedBadgeRef}
           hoverBadgeRef={hoverBadgeRef}
+          flareRef={flareRef}
           onHoverCity={setHovered}
         />
       </Canvas>
+
+      {/* Lens flare: positioned every frame along the sun -> screen-centre axis */}
+      <div ref={flareRef} className="lens-flare" aria-hidden="true">
+        <span className="flare-bloom" data-t="0" />
+        <span className="flare-hex" data-t="0.62" />
+        <span className="flare-dot" data-t="0.9" />
+        <span className="flare-hex small" data-t="1.25" />
+      </div>
 
       {/* Projected Screen-Space Overlays (0 GC, React-19 safe) */}
       <div className="globe-pins" aria-hidden="true">
@@ -84,3 +94,4 @@ export function PrayerGlobe(props: BaseSceneProps) {
 }
 
 export type { GlobeHandle, GlobeLayers, GlobeSurfaceMode }
+export { DEFAULT_LAYERS, type FlyTarget, type GlobeFraming, type RippleSource } from './GlobeScene'

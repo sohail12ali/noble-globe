@@ -1,32 +1,57 @@
-# React + TypeScript + Vite
+# Noble Salah — Living Globe
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A living Earth where every city glows in the prayer it is keeping. Watch the adhan roll
+across 36,943 cities beneath the true sun and moon, and put it on the masjid TV.
 
-Currently, two official plugins are available:
+> وَكُلٌّ فِى فَلَكٍ يَسْبَحُونَ — *“…each, in an orbit, is swimming.”* (Yā-Sīn 36:40)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## What’s inside
 
-## React Compiler
+**Living Earth**
+- Photoreal day/night Earth with civil–nautical–astronomical twilight, ocean sun-glint,
+  Rayleigh-blue atmosphere and drifting procedural clouds.
+- Prayer colour layers as luminous veils, each with its own opacity (Fajr … Isha), plus
+  optional westward-flowing colour waves (the direction each prayer sweeps the planet).
+- 36,943 city lights from the Noble Salah atlas, coloured on the GPU by the prayer each
+  city is in, flaring up the moment the adhan reaches it.
+- Adhan ripples spreading from great cities where the call has just begun.
+- The true Sun (with lens flare) and Moon (real ephemeris, phase lit by the real sun),
+  the Moon’s orbit, and a Milky Way sky. Zoom out to frame the Earth–Moon system.
+- Live wavefront curves, 3D Qibla geodesic, time machine and seasons, three surface styles
+  (Living Earth, Prayer Bands, Astrolabe).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+**Kullun fī falak** — an orbits card (press `O`): electrons around the nucleus, the Moon
+around the Earth, planets around the Sun, the Sun around the galaxy, pilgrims around the
+Kaaba — with Yā-Sīn 36:40, Al-Anbiyāʾ 21:33 and Yā-Sīn 36:38.
 
-## Expanding the Oxlint configuration
+**Masjid TV** (`?display=masjid`, or press `D`)
+- 16:9 dashboard readable across a prayer hall: big clock, Hijri + Gregorian date,
+  adhan and iqamah times (offset or fixed), Jumu’ah, next-event countdown.
+- Adhan screen → iqamah countdown → “silence your phones” screen during congregation.
+- Live “around the world now” feed and the population share in each prayer.
+- Ticker: ayah of the day, the 99 Names, orbits, sky facts, your own announcement.
+- Cinematic globe tour (your masjid → a city where the adhan just began → Makkah → next).
+- Keeps the screen awake, hides the cursor, drifts a few pixels against burn-in.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+**Interface** — every part can be hidden: header, dock, inspector (`H` hides all, `I`, `B`).
+The app opens on the visitor’s home city, guessed from the device time zone (no network
+request, no prompt), refined only if location was already granted.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Develop
+
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Data is generated from the sibling `noble-salah` repo and committed under `public/data`:
+
+```bash
+node scripts/build-data.mjs ../noble-salah
+```
+
+## Deploy
+
+Pushing to `main` builds and publishes to GitHub Pages (`.github/workflows/pages.yml`).
+
+Prayer times are astronomical calculations (adhan-js). Local mosque times may differ by a few minutes.

@@ -12,8 +12,9 @@ import {
   yawToFace,
 } from '../lib/geo'
 import { PERIOD_IDS, PERIODS, type PeriodId } from '../lib/periods'
-import { buildPrayerField, buildPrayerFieldSync } from '../lib/prayerField'
-import type { HighLatId, MadhabId, MethodId } from '../lib/prayer'
+import type { PrayerBounds } from '../lib/prayerField'
+import type { WorldCities } from '../lib/worldCities'
+import { CityLights, Clouds, DeepSky, MoonOrbit, SunAndMoon, type SharedPrayerUniforms } from './Celestial'
 import {
   atmosphereFragment,
   atmosphereVertex,
@@ -29,7 +30,12 @@ const _sun = new THREE.Vector3()
 const _sunWorld = new THREE.Vector3()
 const _proj = new THREE.Vector3()
 
-export type GlobeSurfaceMode = 'sacred' | 'observatory' | 'astrolabe'
+/** Closest the camera may come, and far enough to frame the Earth-Moon system and the Sun. */
+export const MIN_ZOOM = 1.3
+export const MAX_ZOOM = 24
+const clampZoom = (z: number) => THREE.MathUtils.clamp(z, MIN_ZOOM, MAX_ZOOM)
+
+export type GlobeSurfaceMode = 'earth' | 'sacred' | 'astrolabe'
 
 export type GlobeLayers = {
   qiblaArc: boolean
@@ -37,7 +43,31 @@ export type GlobeLayers = {
   graticule: boolean
   cities: boolean
   subsolar: boolean
+  cityLights: boolean
+  clouds: boolean
+  sky: boolean
+  ripples: boolean
 }
+
+export const DEFAULT_LAYERS: GlobeLayers = {
+  qiblaArc: true,
+  adhanWaves: true,
+  graticule: false,
+  cities: true,
+  subsolar: false,
+  cityLights: true,
+  clouds: true,
+  sky: true,
+  ripples: true,
+}
+
+/** A city where the adhan has just begun: drawn as expanding rings on the surface. */
+export type RippleSource = { lat: number; lng: number; period: PeriodId; strength: number }
+
+/** Where the globe sits on screen and how far the camera is (world units). */
+export type GlobeFraming = { x: number; y: number; zoom: number }
+
+export type FlyTarget = { lat: number; lng: number; zoom?: number; nonce: number }
 
 export type GlobeHandle = {
   zoom: (direction: number) => void
@@ -63,13 +93,21 @@ type SceneProps = {
   zenMode: boolean
   surfaceMode: GlobeSurfaceMode
   layers: GlobeLayers
-  method: MethodId
-  madhab: MadhabId
-  highLat: HighLatId
+  field: PrayerBounds | null
+  world: WorldCities | null
+  ripples: RippleSource[]
+  framing?: GlobeFraming
+  flyTo?: FlyTarget | null
+  spinSpeed?: number
+  /** Per-prayer layer opacity, Fajr..Isha, 0..1 */
+  bandOpacity?: number[]
+  /** Strength of the westward-flowing colour waves, 0..1 */
+  flow?: number
   focusNonce: number
   zoomRef: { current: GlobeHandle | null }
   selectedBadgeRef: RefObject<HTMLDivElement | null>
   hoverBadgeRef: RefObject<HTMLDivElement | null>
+  flareRef: RefObject<HTMLDivElement | null>
   onHoverCity: (info: HoveredCityInfo) => void
   onSelect: (place: Place) => void
   onPick: (lat: number, lng: number) => void
@@ -88,13 +126,19 @@ export function GlobeScene({
   zenMode,
   surfaceMode,
   layers,
-  method,
-  madhab,
-  highLat,
+  field,
+  world,
+  ripples,
+  framing,
+  flyTo,
+  spinSpeed = 0.065,
+  bandOpacity,
+  flow = 0,
   focusNonce,
   zoomRef,
   selectedBadgeRef,
   hoverBadgeRef,
+  flareRef,
   onHoverCity,
   onSelect,
   onPick,
@@ -109,11 +153,6 @@ export function GlobeScene({
   useEffect(() => {
     simTimeMsRef.current = now.getTime()
   }, [now])
-
-  // Rebuild prayer bounds only every 12 simulated hours or when calculation rules change.
-  // Within +-12h, shifting uMinutes on GPU is exact and 0ms!
-  const fieldBucket = Math.floor(now.getTime() / (12 * 3600_000))
-  const fieldAnchorMs = fieldBucket * (12 * 3600_000)
 
   const placeholder = useMemo(() => {
     const texture = new THREE.DataTexture(new Uint8Array([18, 22, 38, 255]), 1, 1)
@@ -143,6 +182,12 @@ export function GlobeScene({
         uShowWaves: { value: 1 },
         uShowGrid: { value: 1 },
         uTime: { value: 0 },
+        uVeil: { value: 0.7 },
+        uBandOpacity: { value: [1, 1, 1, 1, 1, 1] },
+        uFlow: { value: 0 },
+        uRippleDir: { value: Array.from({ length: 12 }, () => new THREE.Vector3(1, 0, 0)) },
+        uRippleMeta: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) },
+        uRippleCount: { value: 0 },
       },
       vertexShader: globeVertex,
       fragmentShader: globeFragment,
@@ -150,6 +195,20 @@ export function GlobeScene({
     next.toneMapped = false
     return next
   }, [placeholder])
+
+  const shared = useMemo<SharedPrayerUniforms>(() => {
+    const u = material.uniforms
+    return {
+      uBounds: u.uBounds,
+      uBoundRows: u.uBoundRows,
+      uHasBounds: u.uHasBounds,
+      uMinutes: u.uMinutes,
+      uColors: u.uColors,
+      uSun: u.uSun,
+      uHighlight: u.uHighlight,
+      uTime: u.uTime,
+    } as SharedPrayerUniforms
+  }, [material])
 
   const atmosphere = useMemo(() => {
     const next = new THREE.ShaderMaterial({
@@ -171,7 +230,8 @@ export function GlobeScene({
   const sphere = useMemo(() => new THREE.SphereGeometry(1, 288, 144), [])
   const halo = useMemo(() => new THREE.SphereGeometry(1.062, 96, 56), [])
 
-  const targetZoom = useRef(compact ? 3.65 : 4.35)
+  const baseZoom = framing?.zoom ?? (compact ? 3.65 : zenMode ? 3.95 : 4.35)
+  const targetZoom = useRef(baseZoom)
   const motion = useRef({
     dragging: false,
     dragged: false,
@@ -227,7 +287,7 @@ export function GlobeScene({
         const [a, b] = [...pointers.values()]
         const dist = Math.hypot(a.x - b.x, a.y - b.y)
         if (pinch > 0) {
-          targetZoom.current = THREE.MathUtils.clamp(targetZoom.current - (dist - pinch) * 0.008, 1.75, 6.0)
+          targetZoom.current = clampZoom(targetZoom.current * Math.exp(-(dist - pinch) * 0.004))
         }
         pinch = dist
         return
@@ -238,7 +298,7 @@ export function GlobeScene({
       if (motion.current.moved < 4) return
       const nowPerf = performance.now()
       const dt = Math.max(0.016, (nowPerf - motion.current.lastMove) / 1000)
-      const zoomScale = THREE.MathUtils.clamp(camera.position.z / 4.35, 0.38, 1.25)
+      const zoomScale = THREE.MathUtils.clamp(camera.position.z / 4.35, 0.25, 1.4)
       const yaw = dx * 0.0052 * zoomScale
       group.current.rotation.y += yaw
       group.current.rotation.x = THREE.MathUtils.clamp(
@@ -272,7 +332,7 @@ export function GlobeScene({
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      targetZoom.current = THREE.MathUtils.clamp(targetZoom.current + event.deltaY * 0.0018, 1.75, 6.0)
+      targetZoom.current = clampZoom(targetZoom.current * Math.exp(event.deltaY * 0.0011))
     }
 
     canvas.style.cursor = 'grab'
@@ -293,7 +353,7 @@ export function GlobeScene({
   useEffect(() => {
     zoomRef.current = {
       zoom(direction: number) {
-        targetZoom.current = THREE.MathUtils.clamp(targetZoom.current + direction * 0.42, 1.75, 6.0)
+        targetZoom.current = clampZoom(targetZoom.current * Math.exp(direction * 0.28))
       },
       faceKaaba() {
         focus.current.active = true
@@ -305,19 +365,19 @@ export function GlobeScene({
         focus.current.active = true
         focus.current.yaw = yawToFace(selected.lat, selected.lng)
         focus.current.pitch = 0.18
-        targetZoom.current = compact ? 3.65 : 4.35
+        targetZoom.current = baseZoom
         motion.current.vel = 0
       },
     }
     return () => {
       zoomRef.current = null
     }
-  }, [compact, selected.lat, selected.lng, zoomRef])
+  }, [baseZoom, selected.lat, selected.lng, zoomRef])
 
   useEffect(() => {
     const loader = new THREE.TextureLoader()
     let earth: THREE.Texture | null = null
-    loader.load('/textures/earth.jpg', (texture) => {
+    loader.load(`${import.meta.env.BASE_URL}textures/earth.jpg`, (texture) => {
       texture.colorSpace = THREE.NoColorSpace
       texture.anisotropy = gl.capabilities.getMaxAnisotropy()
       texture.wrapS = THREE.ClampToEdgeWrapping
@@ -336,13 +396,12 @@ export function GlobeScene({
   }, [gl, material])
 
   useEffect(() => {
-    targetZoom.current = compact ? 3.65 : zenMode ? 3.95 : 4.35
-  }, [compact, zenMode])
+    targetZoom.current = baseZoom
+  }, [baseZoom])
 
   useEffect(() => {
-    let cancelled = false
-    const uploaded: THREE.Texture[] = []
-    const apply = (field: { data: Float32Array; width: number; height: number; builtAt: number }) => {
+    if (!field) return
+    {
       const texture = new THREE.DataTexture(
         field.data,
         field.width,
@@ -363,30 +422,42 @@ export function GlobeScene({
       material.uniforms.uBoundRows.value = field.height
       material.uniforms.uHasBounds.value = 1
       boundsBuiltAt.current = field.builtAt
-      uploaded.push(texture)
       if (previous && previous !== placeholder) previous.dispose()
     }
+  }, [field, material, placeholder])
 
-    const anchorDate = new Date(fieldAnchorMs)
-    apply(buildPrayerFieldSync(anchorDate, method, madhab, highLat, 180))
-    void buildPrayerField(anchorDate, method, madhab, highLat, 720, () => cancelled).then((field) => {
-      if (!field || cancelled) return
-      apply(field)
+  // Adhan ripples from cities whose call has just begun
+  useEffect(() => {
+    const list = layers.ripples ? ripples.slice(0, 12) : []
+    const dirs = material.uniforms.uRippleDir.value as THREE.Vector3[]
+    const meta = material.uniforms.uRippleMeta.value as THREE.Vector3[]
+    list.forEach((r, i) => {
+      dirs[i].copy(latLngToVector(r.lat, r.lng)).normalize()
+      meta[i].set(r.strength, PERIOD_IDS.indexOf(r.period), (i * 0.37) % 1)
     })
-    return () => {
-      cancelled = true
-      for (const texture of uploaded) {
-        if (material.uniforms.uBounds.value !== texture) texture.dispose()
-      }
-    }
-  }, [fieldAnchorMs, highLat, madhab, material, method, placeholder])
+    material.uniforms.uRippleCount.value = list.length
+  }, [layers.ripples, material, ripples])
+
+  useEffect(() => {
+    if (!flyTo) return
+    focus.current.active = true
+    focus.current.yaw = yawToFace(flyTo.lat, flyTo.lng)
+    focus.current.pitch = THREE.MathUtils.clamp(0.32 - flyTo.lat * 0.0085, -0.52, 0.66)
+    if (flyTo.zoom) targetZoom.current = flyTo.zoom
+    motion.current.vel = 0
+  }, [flyTo])
+
+  useEffect(() => {
+    material.uniforms.uBandOpacity.value = bandOpacity ?? [1, 1, 1, 1, 1, 1]
+    material.uniforms.uFlow.value = flow
+  }, [bandOpacity, flow, material])
 
   useEffect(() => {
     material.uniforms.uHighlight.value = highlight ? PERIOD_IDS.indexOf(highlight) : -1
   }, [highlight, material])
 
   useEffect(() => {
-    material.uniforms.uMode.value = surfaceMode === 'sacred' ? 0 : surfaceMode === 'observatory' ? 1 : 2
+    material.uniforms.uMode.value = surfaceMode === 'earth' ? 0 : surfaceMode === 'sacred' ? 1 : 2
   }, [material, surfaceMode])
 
   useEffect(() => {
@@ -403,8 +474,8 @@ export function GlobeScene({
     [selected.lat, selected.lng],
   )
 
-  const targetGroupX = compact || zenMode ? 0 : -0.54
-  const targetGroupY = compact ? 0.56 : 0.04
+  const targetGroupX = framing?.x ?? (compact || zenMode ? 0 : -0.54)
+  const targetGroupY = framing?.y ?? (compact ? 0.56 : 0.04)
 
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 0.1)
@@ -430,7 +501,7 @@ export function GlobeScene({
       globe.rotation.y += motion.current.vel * delta
       motion.current.vel *= Math.exp(-2.8 * delta)
       if (spin && performance.now() > motion.current.idleUntil && Math.abs(motion.current.vel) < 0.02) {
-        globe.rotation.y += delta * 0.065
+        globe.rotation.y += delta * spinSpeed
       }
     }
 
@@ -491,6 +562,7 @@ export function GlobeScene({
 
   return (
     <>
+      {layers.sky ? <DeepSky /> : null}
       <Starfield />
       <group ref={group} position={[targetGroupX, targetGroupY, 0]}>
         <mesh
@@ -504,7 +576,11 @@ export function GlobeScene({
             onPick(lat, lng)
           }}
         />
+        {layers.clouds && surfaceMode === 'earth' ? <Clouds sunLocal={material.uniforms.uSun.value} /> : null}
+        {layers.cityLights && world ? <CityLights world={world} shared={shared} /> : null}
         <mesh geometry={halo} material={atmosphere} raycast={() => null} />
+        {layers.sky ? <SunAndMoon simTimeMsRef={simTimeMsRef} globeRef={group} flareRef={flareRef} /> : null}
+        {layers.sky ? <MoonOrbit dayBucketMs={Math.floor(now.getTime() / 86_400_000) * 86_400_000} simTimeMsRef={simTimeMsRef} /> : null}
 
         {/* Sacred Sanctuary Beacon at Makkah (Al-Kaaba) */}
         <KaabaBeacon />
@@ -534,6 +610,7 @@ export function GlobeScene({
                   selected={place.id === selected.id}
                   saved={savedIds.has(place.id)}
                   dim={highlight != null && period !== highlight}
+                  subtle={surfaceMode === 'earth'}
                   onHover={(info) => {
                     hoveredRef.current = info?.place ?? null
                     onHoverCity(info)
@@ -678,6 +755,7 @@ function CityMarker({
   selected,
   saved,
   dim,
+  subtle = false,
   onHover,
   onSelect,
 }: {
@@ -687,6 +765,7 @@ function CityMarker({
   selected: boolean
   saved: boolean
   dim: boolean
+  subtle?: boolean
   onHover: (info: HoveredCityInfo) => void
   onSelect: (place: Place) => void
 }) {
@@ -697,7 +776,7 @@ function CityMarker({
     orient.current?.lookAt(0, 0, 0)
   }, [position])
 
-  const radius = selected ? 0.0155 : saved ? 0.0125 : 0.0095
+  const radius = (selected ? 0.0155 : saved ? 0.0125 : 0.0095) * (subtle && !selected ? 0.5 : 1)
 
   return (
     <group ref={orient} position={position}>
@@ -747,7 +826,7 @@ let _starGeometry: THREE.BufferGeometry | null = null
 
 function getStarfieldGeometry() {
   if (_starGeometry) return _starGeometry
-  const count = 1800
+  const count = 9000
   const positions = new Float32Array(count * 3)
   const starColors = new Float32Array(count * 3)
   const cWarm = new THREE.Color('#f7ebd4')
@@ -764,7 +843,7 @@ function getStarfieldGeometry() {
   }
 
   for (let i = 0; i < count; i++) {
-    const radius = 8.0 + nextRand() * 18
+    const radius = 56 + nextRand() * 12
     const theta = nextRand() * Math.PI * 2
     const phi = Math.acos(2 * nextRand() - 1)
     positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta)
@@ -796,8 +875,8 @@ function Starfield() {
     <points ref={ref} geometry={geometry}>
       <pointsMaterial
         vertexColors
-        size={0.018}
-        sizeAttenuation
+        size={1.6}
+        sizeAttenuation={false}
         depthWrite={false}
         transparent
         opacity={0.86}

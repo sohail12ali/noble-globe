@@ -133,3 +133,51 @@ function addDays(date: Date, days: number) {
   next.setDate(next.getDate() + days)
   return next
 }
+
+export type FieldLookup = {
+  /** Index 0..5 into PERIOD_IDS */
+  current: number
+  /** Minutes since the current period began */
+  sinceMin: number
+  next: number
+  /** Minutes until the next period begins */
+  untilMin: number
+}
+
+/**
+ * CPU twin of the globe shader: reads the same latitude rows and shifts them four
+ * minutes per degree of longitude. Costs ~36 reads, so it can sweep 37k cities per tick.
+ */
+export function lookupField(field: PrayerBounds, lat: number, lng: number, nowMs: number, out?: FieldLookup): FieldLookup {
+  const res = out ?? { current: 5, sinceMin: 0, next: 0, untilMin: 0 }
+  const h = field.height
+  const row = ((lat + 90) / 180) * h - 0.5
+  const y0 = Math.max(0, Math.min(h - 1, Math.floor(row)))
+  const y1 = Math.min(y0 + 1, h - 1)
+  const t = Math.max(0, Math.min(1, row - y0))
+  const minutesNow = (nowMs - field.builtAt) / 60_000
+  const d = field.data
+  let bestPast = Infinity
+  let bestFuture = Infinity
+  res.current = 5
+  res.next = 0
+  for (let i = 0; i < BOUND_SLOTS; i++) {
+    const b0 = d[y0 * BOUND_SLOTS + i]
+    const b1 = d[y1 * BOUND_SLOTS + i]
+    if (b0 > 500_000 || b1 > 500_000) continue
+    const at = b0 + (b1 - b0) * t - lng * 4
+    const delta = minutesNow - at
+    if (delta >= 0) {
+      if (delta < bestPast) {
+        bestPast = delta
+        res.current = i % 6
+      }
+    } else if (-delta < bestFuture) {
+      bestFuture = -delta
+      res.next = i % 6
+    }
+  }
+  res.sinceMin = Number.isFinite(bestPast) ? bestPast : 0
+  res.untilMin = Number.isFinite(bestFuture) ? bestFuture : 0
+  return res
+}
