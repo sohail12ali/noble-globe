@@ -27,6 +27,7 @@ import {
 import { IQAMAH_PRAYERS, iqamahAt, loadSettings, localTimeMs, saveSettings, type IqamahPrayer, type MasjidSettings } from './masjidSettings'
 import { MasjidSettingsPanel } from './MasjidSettingsPanel'
 import './masjid.css'
+import { soundscape } from '../lib/soundscape'
 import { ORBIT_SCENES, ORBIT_VERSES, OrbitScene } from '../components/Orbits'
 
 type Props = {
@@ -185,6 +186,16 @@ export function MasjidDisplay({
     }
     return { ...best, tomorrow: false }
   }, [nowMs, rows, schedule.nextAt])
+
+  // Real athan at each adhan when enabled
+  const lastAthanRef = useRef<string>('')
+  useEffect(() => {
+    if (phase.kind !== 'adhan' || !settings.athanAudio) return
+    const key = `${phase.row.id}:${phase.row.adhan}`
+    if (lastAthanRef.current === key) return
+    lastAthanRef.current = key
+    void soundscape.playAthan(phase.row.id === 'fajr')
+  }, [phase, settings.athanAudio])
 
   const current = PERIODS[schedule.current]
   const accent = phase.kind === 'normal' ? current.color : PERIODS[phase.row.id].color

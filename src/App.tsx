@@ -64,6 +64,7 @@ type StoredPrefs = {
   bandOpacity2?: number[]
   flow?: number
   flowOn?: boolean
+  chimesOn?: boolean
 }
 
 function loadPrefs(): StoredPrefs {
@@ -121,7 +122,9 @@ function urlHasPlace() {
 
 export default function App() {
   const [initialPrefs] = useState(loadPrefs)
-  const compact = useMedia('(max-width: 960px)')
+  const compact = useMedia('(max-width: 760px)')
+  const phone = useMedia('(max-width: 760px)')
+  const portrait = useMedia('(orientation: portrait)')
   const zoomRef = useRef<GlobeHandle | null>(null)
 
   const [method, setMethod] = useState<MethodId>(initialPrefs.method ?? 'MuslimWorldLeague')
@@ -146,6 +149,7 @@ export default function App() {
   const [flow, setFlow] = useState<number>(initialPrefs.flow ?? 0.6)
   // Flowing colour waves are opt-in (Configure -> Prayer colour layers)
   const [flowOn, setFlowOn] = useState<boolean>(initialPrefs.flowOn ?? false)
+  const [chimesOn, setChimesOn] = useState<boolean>(initialPrefs.chimesOn ?? true)
   const [savedIds, setSavedIds] = useState<Set<string>>(
     () => new Set(initialPrefs.saved ?? ['makkah', 'madinah', 'jerusalem', 'istanbul']),
   )
@@ -223,12 +227,13 @@ export default function App() {
         bandOpacity2: bandOpacity,
         flow,
         flowOn,
+        chimesOn,
       }
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     } catch {
       // Ignore storage quota errors
     }
-  }, [bandOpacity, chrome, flow, flowOn, highLat, layers, madhab, method, savedIds, surfaceMode, use12Hour])
+  }, [bandOpacity, chimesOn, chrome, flow, flowOn, highLat, layers, madhab, method, savedIds, surfaceMode, use12Hour])
 
   const schedule = useMemo(
     () => getSchedule(selected, now, method, madhab, highLat),
@@ -315,6 +320,18 @@ export default function App() {
       return { ...prev, [key]: !prev[key] }
     })
   }, [])
+
+  // A bell when a great city begins its adhan, panned east/west of the selected place
+  const chimedRef = useRef(new Set<string>())
+  useEffect(() => {
+    if (!soundOn || !chimesOn || !worldPulse) return
+    const fresh = worldPulse.recent.find((c) => c.minutes < 0.75 && !chimedRef.current.has(`${c.place.id}:${c.period}`))
+    if (!fresh) return
+    chimedRef.current.add(`${fresh.place.id}:${fresh.period}`)
+    if (chimedRef.current.size > 400) chimedRef.current.clear()
+    const dLng = ((((fresh.place.lng - selected.lng + 180) % 360) + 360) % 360) - 180
+    soundscape.adhanChime(fresh.period, Math.max(-1, Math.min(1, dLng / 90)), Math.min(1, Math.log10(fresh.pop / 4e5)))
+  }, [chimesOn, selected.lng, soundOn, worldPulse])
 
   const switchDisplay = useCallback((next: DisplayMode) => {
     setDisplay(next)
@@ -626,7 +643,10 @@ export default function App() {
         framing={
           isMasjid
             ? { x: compact ? 0 : -0.5, y: compact ? 0.45 : -0.02, zoom: compact ? 3.9 : 3.55 }
-            : !chrome.panel || zenMode
+            : phone
+              ? // Portrait phones: fit the globe's width, lifted between header and sheet
+                { x: 0, y: portrait ? 0.34 : 0.05, zoom: portrait ? 8.4 : 4.2 }
+              : !chrome.panel || zenMode
               ? { x: 0, y: compact ? 0.2 : 0.02, zoom: compact ? 3.65 : chrome.dock ? 4.1 : 3.85 }
               : undefined
         }
@@ -718,6 +738,8 @@ export default function App() {
           onFlow={setFlow}
           flowOn={flowOn}
           onFlowOn={setFlowOn}
+          chimesOn={chimesOn}
+          onChimes={setChimesOn}
         />
       )}
     </div>

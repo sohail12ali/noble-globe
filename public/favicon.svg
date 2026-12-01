@@ -1,5 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="12" fill="#07080c"/>
-  <circle cx="24" cy="24" r="14" fill="none" stroke="#d7b56d" stroke-width="1.4"/>
-  <path d="M24 12.5 25.7 21.2 34.5 24 25.7 26.8 24 35.5 22.3 26.8 13.5 24 22.3 21.2Z" fill="#d7b56d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#121a36"/>
+      <stop offset="1" stop-color="#05060b"/>
+    </radialGradient>
+    <radialGradient id="g" cx="40%" cy="34%" r="70%">
+      <stop offset="0" stop-color="#2f58bd"/>
+      <stop offset="0.6" stop-color="#13224f"/>
+      <stop offset="1" stop-color="#070b1c"/>
+    </radialGradient>
+    <linearGradient id="au" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7e2a8"/>
+      <stop offset="1" stop-color="#c99a45"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <circle cx="32" cy="33" r="17" fill="url(#g)"/>
+  <path d="M15 33h34M32 16c5.4 5 7.2 10.4 7.2 17S37.4 45 32 50c-5.4-5-7.2-10.4-7.2-17S26.6 21 32 16z" fill="none" stroke="#7d9cff" stroke-opacity=".38" stroke-width="1"/>
+  <ellipse cx="32" cy="33" rx="27" ry="10.5" transform="rotate(-22 32 33)" fill="none" stroke="url(#au)" stroke-width="2.6"/>
+  <rect x="28.6" y="29.6" width="6.8" height="6.8" rx=".8" fill="#0b0b0d" stroke="url(#au)" stroke-width="1"/>
+  <path d="M28.6 31.7h6.8" stroke="url(#au)" stroke-width="1.2"/>
+  <path d="M55.5 15.5a6 6 0 1 1-6.4-5.1 4.6 4.6 0 1 0 6.4 5.1z" fill="url(#au)"/>
 </svg>

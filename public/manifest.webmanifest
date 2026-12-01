@@ -1,0 +1,15 @@
+{
+  "name": "Noble Salah — Living Globe",
+  "short_name": "Noble Salah",
+  "description": "A living globe where 37,000 cities glow in the prayer they are keeping, with a Masjid TV dashboard.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05060b",
+  "theme_color": "#05060b",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
