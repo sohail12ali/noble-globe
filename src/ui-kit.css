@@ -1173,3 +1173,72 @@
     width: min(560px, calc(100vw - 20px));
   }
 }
+
+/* ---------- Loading splash ---------- */
+.globe-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  background: radial-gradient(ellipse at 50% 42%, #0d1430 0%, #05060b 62%);
+  transition: opacity 0.9s ease 0.15s, visibility 0s linear 1.1s;
+  pointer-events: none;
+}
+
+.globe-splash.is-ready {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.splash-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 140px;
+  height: 140px;
+}
+
+.splash-mark svg {
+  animation: splash-breathe 3.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 22px rgba(223, 192, 124, 0.3));
+}
+
+.splash-orbit {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(223, 192, 124, 0.12);
+  border-top-color: rgba(223, 192, 124, 0.85);
+  animation: splash-spin 2.4s linear infinite reverse;
+}
+
+.splash-title {
+  margin: 6px 0 0;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 30px;
+  color: var(--ivory);
+}
+
+.splash-sub {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.8;
+}
+
+@keyframes splash-spin {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes splash-breathe {
+  50% {
+    transform: scale(1.04);
+  }
+}
