@@ -26,6 +26,8 @@ export type MasjidSettings = {
   announcement: string
   /** Minutes the "prayer in progress / silence phones" screen stays up after iqamah */
   prayerScreenMin: number
+  /** Play the athan recording at each adhan (needs one tap on the TV to allow audio) */
+  athanAudio: boolean
 }
 
 const KEY = 'noble-globe:v3:masjid'
@@ -58,6 +60,7 @@ export function defaultSettings(): MasjidSettings {
     tour: true,
     announcement: '',
     prayerScreenMin: 12,
+    athanAudio: false,
   }
 }
 

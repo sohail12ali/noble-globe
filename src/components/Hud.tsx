@@ -26,6 +26,8 @@ import { formatAgo, formatIn, formatPopulation, type WorldPulse } from '../lib/w
 import { ChronosBar, type WarpSpeed } from './ChronosBar'
 import { OrbitsCard } from './Orbits'
 import { LayerControls } from './LayerControls'
+import { Icon, NobleMark } from './Icons'
+import { soundscape } from '../lib/soundscape'
 import type { Chrome } from '../App'
 
 type InspectorTab = 'schedule' | 'sky' | 'configure'
@@ -92,6 +94,8 @@ type HudProps = {
   onFlow: (value: number) => void
   flowOn: boolean
   onFlowOn: (on: boolean) => void
+  chimesOn: boolean
+  onChimes: (on: boolean) => void
 }
 
 export function Hud({
@@ -156,8 +160,19 @@ export function Hud({
   onFlow,
   flowOn,
   onFlowOn,
+  chimesOn,
+  onChimes,
 }: HudProps) {
   const [layersOpen, setLayersOpen] = useState(false)
+  const [soundOpen, setSoundOpen] = useState(false)
+  const [volume, setVolume] = useState(() => soundscape.getVolume())
+  const [athanPlaying, setAthanPlaying] = useState(false)
+  useEffect(() => soundscape.onAthanChange(setAthanPlaying), [])
+  const [headerCompact, setHeaderCompact] = useState(false)
+  const [citiesOpen, setCitiesOpen] = useState(() => !window.matchMedia('(max-width: 760px)').matches)
+  /** Mobile bottom sheet: peek (current prayer) -> half -> full */
+  const [sheet, setSheet] = useState<'peek' | 'half' | 'full'>('peek')
+  const sheetDrag = useRef<{ y: number } | null>(null)
   const [query, setQuery] = useState('')
   const [regionGroup, setRegionGroup] = useState<RegionGroup>('all')
   const [tab, setTab] = useState<InspectorTab>('schedule')
@@ -231,14 +246,15 @@ export function Hud({
           <span className="zen-clock">{formatClock(now, schedule.timeZone, use12Hour)}</span>
         </div>
         <div className="zen-actions">
-          <button type="button" className="tool" onClick={onToggleSpin} aria-pressed={spin}>
-            {spin ? 'Pause' : 'Spin'}
+          <button type="button" className="btn-icon" onClick={onToggleSpin} aria-pressed={spin} aria-label="Rotation">
+            <Icon name={spin ? 'pause' : 'rotate'} />
           </button>
-          <button type="button" className="tool" onClick={onToggleSound} aria-pressed={soundOn}>
-            {soundOn ? 'Sound On' : 'Sound'}
+          <button type="button" className="btn-icon" onClick={onToggleSound} aria-pressed={soundOn} aria-label="Sound">
+            <Icon name={soundOn ? 'sound' : 'mute'} />
           </button>
-          <button type="button" className="tool is-gold" onClick={onToggleZen}>
-            Exit Zen
+          <button type="button" className="btn btn-gold" onClick={onToggleZen}>
+            <Icon name="shrink" size={16} />
+            <span>Exit Zen</span>
           </button>
         </div>
       </div>
@@ -250,20 +266,18 @@ export function Hud({
   return (
     <div className={`ui ${chrome.brand ? '' : 'hide-brand'} ${chrome.panel ? '' : 'hide-panel'} ${chrome.dock ? '' : 'hide-dock'}`}>
       <nav className="chrome-bar" aria-label="Show or hide interface">
-        <button type="button" aria-pressed={chrome.brand} onClick={() => onToggleChrome('brand')} title="Header & world pulse">
-          Header
+        <button type="button" className="btn-icon sm" aria-pressed={chrome.brand} onClick={() => onToggleChrome('brand')} aria-label="Header" data-tip="Header">
+          <Icon name="header" size={16} />
         </button>
-        <button type="button" aria-pressed={chrome.dock} onClick={() => onToggleChrome('dock')} title="Controls & cities dock (B)">
-          Dock
+        <button type="button" className="btn-icon sm" aria-pressed={chrome.dock} onClick={() => onToggleChrome('dock')} aria-label="Dock" data-tip="Dock · B">
+          <Icon name="dock" size={16} />
         </button>
-        <button type="button" aria-pressed={chrome.panel} onClick={() => onToggleChrome('panel')} title="Inspector (I)">
-          Inspector
+        <button type="button" className="btn-icon sm" aria-pressed={chrome.panel} onClick={() => onToggleChrome('panel')} aria-label="Inspector" data-tip="Inspector · I">
+          <Icon name="panel" size={16} />
         </button>
-        <button type="button" aria-pressed={orbitsOpen} onClick={onToggleOrbits} title="Every system in its orbit (O)">
-          Orbits
-        </button>
-        <button type="button" className="is-clean" onClick={() => onToggleChrome('all')} title="Clean screen (H)">
-          {anyChrome ? 'Hide all' : 'Show all'}
+        <span className="chrome-sep" />
+        <button type="button" className="btn-icon sm" onClick={() => onToggleChrome('all')} aria-label={anyChrome ? 'Hide all' : 'Show all'} data-tip={anyChrome ? 'Clean screen · H' : 'Show all · H'}>
+          <Icon name={anyChrome ? 'eyeOff' : 'eye'} size={16} />
         </button>
       </nav>
 
@@ -282,230 +296,169 @@ export function Hud({
           <span className="panel-tab-next">
             {next.label} {formatShortCountdown(schedule.nextAt - now.getTime())}
           </span>
-          <span aria-hidden="true">‹</span>
+          <Icon name="chevronLeft" size={16} className="panel-tab-chev" />
         </button>
       ) : null}
 
       {orbitsOpen ? <OrbitsCard onClose={onToggleOrbits} /> : null}
 
-      <header className="brand">
-        <button type="button" className="collapse-chip" onClick={() => onToggleChrome('brand')} title="Hide header">
-          –
-        </button>
-        <div className="brand-lockup">
-          <StarMark />
-          <div>
-            <p className="eyebrow">Noble Salah · Living Globe</p>
-            <h1>Salah</h1>
+      <header className={`brand ${headerCompact ? 'is-compact' : ''}`}>
+        <div className="brand-card">
+          <div className="brand-row">
+            <NobleMark size={42} className="brand-mark" />
+            <div className="brand-titles">
+              <p className="eyebrow">Noble Salah · Living Globe</p>
+              <h1>
+                Salah <span lang="ar">الصلاة</span>
+              </h1>
+            </div>
+            <div className="brand-tools">
+              <button
+                type="button"
+                className="btn-icon sm"
+                onClick={() => setHeaderCompact((v) => !v)}
+                aria-label={headerCompact ? 'Expand header' : 'Compact header'}
+                title={headerCompact ? 'Expand header' : 'Compact header'}
+              >
+                <Icon name={headerCompact ? 'chevronDown' : 'chevronUp'} size={16} />
+              </button>
+              <button
+                type="button"
+                className="btn-icon sm"
+                onClick={() => onToggleChrome('brand')}
+                aria-label="Hide header"
+                title="Hide header"
+              >
+                <Icon name="close" size={15} />
+              </button>
+            </div>
           </div>
-          <p className="arabic" lang="ar">
-            الصلاة
-          </p>
-        </div>
-        <p className="lede">
-          A living Earth where every city glows in the prayer it is keeping — watch the Adhan roll across {worldPulse ? worldPulse.totalCities.toLocaleString() : 'thousands of'} cities, beneath the true sun and moon.
-        </p>
 
-        {/* World Pulse Radar: Global distribution + Next Imminent Adhan */}
-        <div className="world-pulse">
-          <div className="pulse-bar" aria-label="Share of the world's urban population in each prayer">
-            {PERIOD_LIST.map((item) => {
-              const share = worldPulse
-                ? worldPulse.popCounts[item.id] / Math.max(1, worldPulse.totalPop)
-                : pulse.counts[item.id] / totalCities
-              if (share === 0) return null
-              return (
-                <span
-                  key={item.id}
-                  style={{ width: `${share * 100}%`, background: item.color }}
-                  title={
-                    worldPulse
-                      ? `${item.label}: ${formatPopulation(worldPulse.popCounts[item.id])} people · ${worldPulse.cityCounts[item.id].toLocaleString()} cities`
-                      : `${item.label}: ${pulse.counts[item.id]} cities`
-                  }
-                />
-              )
-            })}
-          </div>
-          {nowCalling ? (
-            <button
-              type="button"
-              className="imminent-pill is-live"
-              onClick={() => onSelect(nowCalling.place)}
-              title="The adhan has just begun here: fly to it"
-            >
-              <span className="live-dot" style={{ '--swatch': PERIODS[nowCalling.period].color } as CSSProperties} />
-              <span className="imminent-label">Calling now</span>
-              <strong>{PERIODS[nowCalling.period].label}</strong>
-              <span>in {nowCalling.place.name}</span>
-              <span className="imminent-timer">{formatAgo(nowCalling.minutes)}</span>
-            </button>
-          ) : null}
-          {nextWorld ? (
-            <button
-              type="button"
-              className="imminent-pill"
-              onClick={() => onSelect(nextWorld.place)}
-              title="Click to fly to the next great city to hear the adhan"
-            >
-              <span className="swatch" style={{ '--swatch': PERIODS[nextWorld.period].color } as CSSProperties} />
-              <span className="imminent-label">Next call</span>
-              <strong>{PERIODS[nextWorld.period].label}</strong>
-              <span>in {nextWorld.place.name}</span>
-              <span className="imminent-timer">{formatIn(nextWorld.minutes)}</span>
-            </button>
-          ) : nextGlobal ? (
-            <button
-              type="button"
-              className="imminent-pill"
-              onClick={() => onSelect(nextGlobal.place)}
-              title="Click to fly to the next global call to prayer"
-            >
-              <span
-                className="swatch"
-                style={{ '--swatch': PERIODS[nextGlobal.period].color } as CSSProperties}
-              />
-              <span className="imminent-label">Next call</span>
-              <strong>{PERIODS[nextGlobal.period].label}</strong>
-              <span>in {nextGlobal.place.name}</span>
-              <span className="imminent-timer">{formatShortCountdown(nextGlobal.msUntil)}</span>
-            </button>
-          ) : null}
+          {!headerCompact ? (
+            <>
+              <div className="pulse-strip" aria-label="Share of the world's urban population in each prayer">
+                <div className="pulse-bar">
+                  {PERIOD_LIST.map((item) => {
+                    const share = worldPulse
+                      ? worldPulse.popCounts[item.id] / Math.max(1, worldPulse.totalPop)
+                      : pulse.counts[item.id] / totalCities
+                    if (share === 0) return null
+                    return (
+                      <span
+                        key={item.id}
+                        style={{ width: `${share * 100}%`, background: item.color }}
+                        title={
+                          worldPulse
+                            ? `${item.label}: ${formatPopulation(worldPulse.popCounts[item.id])} people · ${worldPulse.cityCounts[item.id].toLocaleString()} cities`
+                            : `${item.label}: ${pulse.counts[item.id]} cities`
+                        }
+                      />
+                    )
+                  })}
+                </div>
+                <div className="pulse-legend">
+                  {PERIOD_LIST.filter((p) => p.id !== 'sunrise').map((p) => (
+                    <span key={p.id} style={{ '--swatch': p.color } as CSSProperties}>
+                      <i />
+                      {p.label}
+                      <b>{worldPulse ? formatPopulation(worldPulse.popCounts[p.id]) : pulse.counts[p.id]}</b>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="live-feed">
+                {nowCalling ? (
+                  <button
+                    type="button"
+                    className="feed-row is-live"
+                    onClick={() => onSelect(nowCalling.place)}
+                    title="The adhan has just begun here: fly to it"
+                    style={{ '--swatch': PERIODS[nowCalling.period].color } as CSSProperties}
+                  >
+                    <span className="live-dot" />
+                    <span className="feed-kicker">Calling now</span>
+                    <strong>{PERIODS[nowCalling.period].label}</strong>
+                    <span className="feed-place">
+                      {nowCalling.place.name}
+                      <small>{nowCalling.place.region}</small>
+                    </span>
+                    <span className="feed-time">{formatAgo(nowCalling.minutes)}</span>
+                    <Icon name="arrowRight" size={14} className="feed-go" />
+                  </button>
+                ) : null}
+                {nextWorld ? (
+                  <button
+                    type="button"
+                    className="feed-row"
+                    onClick={() => onSelect(nextWorld.place)}
+                    title="Fly to the next great city to hear the adhan"
+                    style={{ '--swatch': PERIODS[nextWorld.period].color } as CSSProperties}
+                  >
+                    <span className="next-dot" />
+                    <span className="feed-kicker">Next call</span>
+                    <strong>{PERIODS[nextWorld.period].label}</strong>
+                    <span className="feed-place">
+                      {nextWorld.place.name}
+                      <small>{nextWorld.place.region}</small>
+                    </span>
+                    <span className="feed-time">{formatIn(nextWorld.minutes)}</span>
+                    <Icon name="arrowRight" size={14} className="feed-go" />
+                  </button>
+                ) : nextGlobal ? (
+                  <button
+                    type="button"
+                    className="feed-row"
+                    onClick={() => onSelect(nextGlobal.place)}
+                    style={{ '--swatch': PERIODS[nextGlobal.period].color } as CSSProperties}
+                  >
+                    <span className="next-dot" />
+                    <span className="feed-kicker">Next call</span>
+                    <strong>{PERIODS[nextGlobal.period].label}</strong>
+                    <span className="feed-place">{nextGlobal.place.name}</span>
+                    <span className="feed-time">{formatShortCountdown(nextGlobal.msUntil)}</span>
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <p className="brand-compact-line">
+              {nowCalling ? (
+                <>
+                  <span className="live-dot" style={{ '--swatch': PERIODS[nowCalling.period].color } as CSSProperties} />
+                  {PERIODS[nowCalling.period].label} now in {nowCalling.place.name}
+                </>
+              ) : (
+                `${worldPulse ? worldPulse.totalCities.toLocaleString() : ''} cities, live`
+              )}
+            </p>
+          )}
         </div>
       </header>
 
-      <div className="stage">
-        <div className="stage-dock">
-          <div className="tools" role="toolbar" aria-label="Globe controls">
-            <button type="button" className="tool" onClick={onToggleSpin} aria-pressed={spin} title="Toggle rotation (Space)">
-              {spin ? 'Pause' : 'Spin'}
-            </button>
-            <button type="button" className="tool icon" onClick={() => onZoom(-1)} aria-label="Zoom in" title="Zoom in">
-              +
-            </button>
-            <button type="button" className="tool icon" onClick={() => onZoom(1)} aria-label="Zoom out" title="Zoom out">
-              −
-            </button>
-            <button type="button" className="tool" onClick={onResetTilt} title="Re-center selected city">
-              Center
-            </button>
-          </div>
-
-          <div className="tools mode-pills" role="group" aria-label="Globe surface style">
-            {(
-              [
-                ['earth', 'Living Earth'],
-                ['sacred', 'Prayer Bands'],
-                ['astrolabe', 'Astrolabe'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className="tool"
-                aria-pressed={surfaceMode === id}
-                onClick={() => onSurfaceMode(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="tools layers-anchor">
-            <button
-              type="button"
-              className="tool"
-              aria-pressed={layersOpen}
-              onClick={() => setLayersOpen((v) => !v)}
-              title="Prayer colour layers: opacity & flow"
-            >
-              Layers ▾
-            </button>
-            {layersOpen ? (
-              <div className="layers-pop" role="dialog" aria-label="Prayer colour layers">
-                <p className="eyebrow">Prayer colour layers</p>
-                <LayerControls
-                  bandOpacity={bandOpacity}
-                  onBandOpacity={onBandOpacity}
-                  flowOn={flowOn}
-                  onFlowOn={onFlowOn}
-                  flow={flow}
-                  onFlow={onFlow}
-                />
-              </div>
-            ) : null}
-          </div>
-
-          <div className="tools">
-            <button
-              type="button"
-              className="tool"
-              aria-pressed={layers.qiblaArc}
-              onClick={() => onToggleLayer('qiblaArc')}
-              title="Toggle 3D Qibla geodesic arc (Q)"
-            >
-              Qibla Arc
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-pressed={layers.adhanWaves}
-              onClick={() => onToggleLayer('adhanWaves')}
-              title="Toggle glowing real-time Adhan wavefronts (W)"
-            >
-              Waves
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-pressed={chronosOpen || !isLive}
-              onClick={onToggleChronos}
-              title="Open Time & Season Scrubber (T)"
-            >
-              {isLive ? 'Time Travel' : 'Time Shift ●'}
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-pressed={soundOn}
-              onClick={onToggleSound}
-              title="Toggle contemplative harmonic soundscape (M)"
-            >
-              {soundOn ? 'Sound ●' : 'Sound'}
-            </button>
-            <button
-              type="button"
-              className="tool"
-              onClick={onToggleZen}
-              title="Enter distraction-free Zen view (Z)"
-            >
-              Zen
-            </button>
-            <button
-              type="button"
-              className="tool is-gold"
-              onClick={onOpenMasjid}
-              title="Full-screen mosque dashboard for a TV (D)"
-            >
-              Masjid TV
-            </button>
-            <button
-              type="button"
-              className="tool icon"
-              aria-pressed={shortcutsOpen}
-              onClick={onToggleShortcuts}
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
-            >
-              ?
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <aside className="panel" style={{ '--period': period.color } as CSSProperties}>
-        <button type="button" className="collapse-chip panel-collapse" onClick={() => onToggleChrome('panel')} title="Collapse inspector (I)">
-          ›
+      <aside className={`panel sheet-${sheet}`} style={{ '--period': period.color } as CSSProperties}>
+        <button
+          type="button"
+          className="sheet-handle"
+          aria-label={sheet === 'full' ? 'Collapse details' : 'Expand details'}
+          onClick={() => setSheet((s) => (s === 'peek' ? 'half' : s === 'half' ? 'full' : 'peek'))}
+          onPointerDown={(e) => {
+            sheetDrag.current = { y: e.clientY }
+          }}
+          onPointerUp={(e) => {
+            const start = sheetDrag.current
+            sheetDrag.current = null
+            if (!start) return
+            const dy = e.clientY - start.y
+            if (Math.abs(dy) < 24) return
+            e.preventDefault()
+            setSheet((s) => (dy < 0 ? (s === 'peek' ? 'half' : 'full') : s === 'full' ? 'half' : 'peek'))
+          }}
+        >
+          <span />
+        </button>
+        <button type="button" className="btn-icon sm panel-collapse" onClick={() => onToggleChrome('panel')} aria-label="Collapse inspector" data-tip="Collapse · I">
+          <Icon name="chevronRight" size={16} />
         </button>
         <div className="panel-header">
           <div className="panel-place">
@@ -531,7 +484,7 @@ export function Hud({
                     aria-pressed={isSaved}
                     title={isSaved ? 'Remove from saved places' : 'Save place'}
                   >
-                    {isSaved ? '★' : '☆'}
+                    <Icon name={isSaved ? 'starFill' : 'star'} size={16} />
                   </button>
                 ) : null}
                 <button
@@ -539,16 +492,18 @@ export function Hud({
                   className="icon-chip"
                   onClick={onLocate}
                   title="Use my current location"
+                  aria-label="Use my current location"
                 >
-                  ◎
+                  <Icon name="locate" size={16} />
                 </button>
                 <button
                   type="button"
                   className="icon-chip"
                   onClick={onShare}
                   title="Copy shareable link to this place"
+                  aria-label="Share"
                 >
-                  {copiedShare ? '✓' : '↗'}
+                  {copiedShare ? <span className="copied">✓</span> : <Icon name="share" size={16} />}
                 </button>
               </div>
             </div>
@@ -901,10 +856,7 @@ export function Hud({
         </p>
       </aside>
 
-      <div className="bottom-stack">
-        <button type="button" className="collapse-chip dock-collapse" onClick={() => onToggleChrome('dock')} title="Hide dock (B)">
-          ⌄
-        </button>
+      <div className={`bottom-stack ${citiesOpen ? '' : 'cities-closed'}`}>
         {chronosOpen || !isLive ? (
           <ChronosBar
             now={now}
@@ -920,6 +872,177 @@ export function Hud({
             onReturnLive={onReturnLive}
           />
         ) : null}
+
+        <div className="dock" role="toolbar" aria-label="Globe controls">
+          <div className="btn-group">
+            <button type="button" className="btn-icon" onClick={onToggleSpin} aria-pressed={spin} aria-label={spin ? 'Pause rotation' : 'Rotate globe'} data-tip={spin ? 'Pause rotation · Space' : 'Rotate · Space'}>
+              <Icon name={spin ? 'pause' : 'rotate'} />
+            </button>
+            <button type="button" className="btn-icon" onClick={() => onZoom(-1)} aria-label="Zoom in" data-tip="Zoom in">
+              <Icon name="plus" />
+            </button>
+            <button type="button" className="btn-icon" onClick={() => onZoom(1)} aria-label="Zoom out" data-tip="Zoom out · to the Moon">
+              <Icon name="minus" />
+            </button>
+            <button type="button" className="btn-icon" onClick={onResetTilt} aria-label="Re-centre" data-tip="Re-centre on city">
+              <Icon name="focus" />
+            </button>
+          </div>
+
+          <div className="btn-group segmented" role="group" aria-label="Globe surface style">
+            {(
+              [
+                ['earth', 'Earth', 'globe'],
+                ['sacred', 'Bands', 'waves'],
+                ['astrolabe', 'Astrolabe', 'orbit'],
+              ] as const
+            ).map(([id, label, icon]) => (
+              <button key={id} type="button" className="btn-seg" aria-pressed={surfaceMode === id} onClick={() => onSurfaceMode(id)} data-tip={label}>
+                <Icon name={icon} size={16} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="btn-group layers-anchor">
+            <button
+              type="button"
+              className="btn-icon"
+              aria-pressed={layersOpen}
+              onClick={() => setLayersOpen((v) => !v)}
+              aria-label="Prayer colour layers"
+              data-tip="Colour layers"
+            >
+              <Icon name="layers" />
+            </button>
+            <button type="button" className="btn-icon" aria-pressed={layers.qiblaArc} onClick={() => onToggleLayer('qiblaArc')} aria-label="Qibla arc" data-tip="Qibla arc · Q">
+              <Icon name="qibla" />
+            </button>
+            <button type="button" className="btn-icon" aria-pressed={layers.adhanWaves} onClick={() => onToggleLayer('adhanWaves')} aria-label="Adhan wavefronts" data-tip="Adhan wavefronts · W">
+              <Icon name="waves" />
+            </button>
+            {layersOpen ? (
+              <div className="layers-pop" role="dialog" aria-label="Prayer colour layers">
+                <div className="pop-head">
+                  <p className="eyebrow">Prayer colour layers</p>
+                  <button type="button" className="btn-icon sm" onClick={() => setLayersOpen(false)} aria-label="Close">
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+                <LayerControls
+                  bandOpacity={bandOpacity}
+                  onBandOpacity={onBandOpacity}
+                  flowOn={flowOn}
+                  onFlowOn={onFlowOn}
+                  flow={flow}
+                  onFlow={onFlow}
+                />
+              </div>
+            ) : null}
+          </div>
+
+          <div className="btn-group">
+            <button type="button" className="btn-icon" aria-pressed={chronosOpen || !isLive} onClick={onToggleChronos} aria-label="Time travel" data-tip={isLive ? 'Time travel · T' : 'Time shifted · T'}>
+              <Icon name="time" />
+              {!isLive ? <span className="btn-badge" /> : null}
+            </button>
+            <button type="button" className="btn-icon" aria-pressed={orbitsOpen} onClick={onToggleOrbits} aria-label="Orbits" data-tip="Kullun fī falak · O">
+              <Icon name="orbit" />
+            </button>
+            <span className="sound-anchor">
+              <button
+                type="button"
+                className="btn-icon"
+                aria-pressed={soundOn || soundOpen}
+                onClick={() => setSoundOpen((v) => !v)}
+                aria-label="Sound"
+                data-tip="Sound · M"
+              >
+                <Icon name={soundOn || athanPlaying ? 'sound' : 'mute'} />
+                {soundOn ? <span className="btn-eq" aria-hidden="true"><i /><i /><i /></span> : null}
+              </button>
+              {soundOpen ? (
+                <div className="layers-pop sound-pop" role="dialog" aria-label="Sound">
+                  <div className="pop-head">
+                    <p className="eyebrow">Sound</p>
+                    <button type="button" className="btn-icon sm" onClick={() => setSoundOpen(false)} aria-label="Close">
+                      <Icon name="close" size={14} />
+                    </button>
+                  </div>
+                  <div className="flow-row">
+                    <button type="button" className="switch" role="switch" aria-checked={soundOn} onClick={onToggleSound}>
+                      <span className="switch-knob" />
+                    </button>
+                    <span className="opacity-name">
+                      Ambience <small>tuned to {period.label}</small>
+                    </span>
+                  </div>
+                  <div className="flow-row">
+                    <button type="button" className="switch" role="switch" aria-checked={chimesOn} onClick={() => onChimes(!chimesOn)}>
+                      <span className="switch-knob" />
+                    </button>
+                    <span className="opacity-name">
+                      Adhan chimes <small>a bell as great cities begin the adhan</small>
+                    </span>
+                  </div>
+                  <label className="opacity-row">
+                    <Icon name="sound" size={15} />
+                    <span className="opacity-name">Volume</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(volume * 100)}
+                      onChange={(e) => {
+                        const v = Number(e.target.value) / 100
+                        setVolume(v)
+                        soundscape.setVolume(v)
+                      }}
+                      aria-label="Volume"
+                    />
+                    <span className="opacity-val">{Math.round(volume * 100)}%</span>
+                  </label>
+                  <div className="athan-row">
+                    <button
+                      type="button"
+                      className={`btn ${athanPlaying ? 'is-playing' : ''}`}
+                      onClick={() => (athanPlaying ? soundscape.stopAthan() : void soundscape.playAthan(false))}
+                    >
+                      <Icon name={athanPlaying ? 'pause' : 'play'} size={15} />
+                      <span>{athanPlaying ? 'Stop athan' : 'Play athan'}</span>
+                    </button>
+                    <button type="button" className="btn" onClick={() => void soundscape.playAthan(true)} disabled={athanPlaying}>
+                      <Icon name="moon" size={15} />
+                      <span>Fajr athan</span>
+                    </button>
+                  </div>
+                  <p className="layers-hint">Recordings from Noble Salah. On the Masjid TV they can play at each adhan.</p>
+                </div>
+              ) : null}
+            </span>
+            <button type="button" className="btn-icon" onClick={onToggleZen} aria-label="Zen view" data-tip="Zen view · Z">
+              <Icon name="zen" />
+            </button>
+            <button type="button" className="btn-icon" aria-pressed={shortcutsOpen} onClick={onToggleShortcuts} aria-label="Keyboard shortcuts" data-tip="Shortcuts · ?">
+              <Icon name="keyboard" />
+            </button>
+          </div>
+
+          <button type="button" className="btn btn-gold" onClick={onOpenMasjid} data-tip="Mosque TV dashboard · D">
+            <Icon name="tv" size={17} />
+            <span>Masjid TV</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-icon dock-hide"
+            onClick={() => onToggleChrome('dock')}
+            aria-label="Hide dock"
+            data-tip="Hide dock · B"
+          >
+            <Icon name="chevronDown" />
+          </button>
+        </div>
 
         <div className="legend" role="list">
           {PERIOD_LIST.map((item) => {
@@ -938,84 +1061,91 @@ export function Hud({
               >
                 <span className="swatch" aria-hidden="true" />
                 {item.label}
-                <span className="legend-count">{pulse.counts[item.id]}</span>
+                <span className="legend-count">
+                  {worldPulse ? worldPulse.cityCounts[item.id].toLocaleString() : pulse.counts[item.id]}
+                </span>
               </button>
             )
           })}
-          <p className="ring-key">
-            <span className="ring-sample" aria-hidden="true" />
-            Solar Horizon
-          </p>
+          <button type="button" className="cities-toggle" onClick={() => setCitiesOpen((v) => !v)} aria-expanded={citiesOpen}>
+            <Icon name="search" size={14} />
+            Cities
+            <Icon name={citiesOpen ? 'chevronDown' : 'chevronUp'} size={14} />
+          </button>
         </div>
 
-        <div className="cities-dock">
-          <div className="cities-filter-row">
-            <label className="search">
-              <span className="sr">Find a city</span>
-              <input
-                ref={searchInputRef}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={world ? `Search ${world.count.toLocaleString()} cities… (/)` : 'Search cities… (/)'}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </label>
-            <div className="region-tabs" role="tablist" aria-label="Filter cities by region">
-              {REGION_TABS.map((rt) => (
-                <button
-                  key={rt.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={regionGroup === rt.id}
-                  onClick={() => setRegionGroup(rt.id)}
-                >
-                  {rt.id === 'saved' ? `Saved (${savedIds.size})` : rt.label}
-                </button>
-              ))}
+        {citiesOpen ? (
+          <div className="cities-dock">
+            <div className="cities-filter-row">
+              <label className="search">
+                <Icon name="search" size={16} className="search-icon" />
+                <span className="sr">Find a city</span>
+                <input
+                  ref={searchInputRef}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={world ? `Search ${world.count.toLocaleString()} cities…` : 'Search cities…'}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <kbd>/</kbd>
+              </label>
+              <div className="region-tabs" role="tablist" aria-label="Filter cities by region">
+                {REGION_TABS.map((rt) => (
+                  <button
+                    key={rt.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={regionGroup === rt.id}
+                    onClick={() => setRegionGroup(rt.id)}
+                  >
+                    {rt.id === 'saved' ? `Saved (${savedIds.size})` : rt.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          <div className="rail">
-            {cities.length === 0 && worldMatches.length === 0 ? (
-              <p className="empty">
-                {regionGroup === 'saved'
-                  ? 'Star any city in the inspector (☆) to pin it here.'
-                  : 'No city matches your search.'}
-              </p>
-            ) : null}
-            {cities.map((city) => {
-              const cityPeriod = pulse.periodsByCity[city.id] ?? 'isha'
-              return (
+            <div className="rail">
+              {cities.length === 0 && worldMatches.length === 0 ? (
+                <p className="empty">
+                  {regionGroup === 'saved'
+                    ? 'Star any city in the inspector to pin it here.'
+                    : 'No city matches your search.'}
+                </p>
+              ) : null}
+              {cities.map((city) => {
+                const cityPeriod = pulse.periodsByCity[city.id] ?? 'isha'
+                return (
+                  <button
+                    key={city.id}
+                    id={`city-${city.id}`}
+                    type="button"
+                    className={city.id === selected.id ? 'is-on' : ''}
+                    style={{ '--swatch': PERIODS[cityPeriod].color } as CSSProperties}
+                    onClick={() => onSelect(city)}
+                  >
+                    <span className="rail-dot" aria-hidden="true" />
+                    {city.name}
+                  </button>
+                )
+              })}
+              {worldMatches.map((city) => (
                 <button
                   key={city.id}
                   id={`city-${city.id}`}
                   type="button"
-                  className={city.id === selected.id ? 'is-on' : ''}
-                  style={{ '--swatch': PERIODS[cityPeriod].color } as CSSProperties}
+                  className={`is-world ${city.id === selected.id ? 'is-on' : ''}`}
                   onClick={() => onSelect(city)}
+                  title={`${city.name}, ${city.region}`}
                 >
                   <span className="rail-dot" aria-hidden="true" />
                   {city.name}
+                  <small>{city.region}</small>
                 </button>
-              )
-            })}
-            {worldMatches.map((city) => (
-              <button
-                key={city.id}
-                id={`city-${city.id}`}
-                type="button"
-                className={`is-world ${city.id === selected.id ? 'is-on' : ''}`}
-                onClick={() => onSelect(city)}
-                title={`${city.name}, ${city.region}`}
-              >
-                <span className="rail-dot" aria-hidden="true" />
-                {city.name}
-                <small>{city.region}</small>
-              </button>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
 
       {shortcutsOpen ? (
@@ -1052,38 +1182,5 @@ export function Hud({
         </div>
       ) : null}
     </div>
-  )
-}
-
-function StarMark() {
-  return (
-    <svg className="mark" viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.5" />
-      <rect
-        x="13"
-        y="13"
-        width="22"
-        height="22"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="0.9"
-        opacity="0.45"
-      />
-      <rect
-        x="13"
-        y="13"
-        width="22"
-        height="22"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="0.9"
-        opacity="0.45"
-        transform="rotate(45 24 24)"
-      />
-      <path
-        d="M24 8.5 26.4 20.2 38 24 26.4 27.8 24 39.5 21.6 27.8 10 24 21.6 20.2Z"
-        fill="currentColor"
-      />
-    </svg>
   )
 }

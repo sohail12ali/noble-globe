@@ -4,6 +4,7 @@ import { METHOD_OPTIONS, type MadhabId, type MethodId } from '../lib/prayer'
 import { PERIODS } from '../lib/periods'
 import { fold, searchWorld, type WorldCities } from '../lib/worldCities'
 import type { IqamahPrayer, MasjidSettings } from './masjidSettings'
+import { soundscape } from '../lib/soundscape'
 
 type Props = {
   settings: MasjidSettings
@@ -190,6 +191,17 @@ export function MasjidSettingsPanel({
             <div className="m-seg">
               <button type="button" aria-pressed={settings.tour} onClick={() => set('tour', !settings.tour)}>
                 Globe tour {settings.tour ? 'on' : 'off'}
+              </button>
+              <button
+                type="button"
+                aria-pressed={settings.athanAudio}
+                onClick={() => {
+                  // This tap also unlocks audio playback on the TV browser
+                  if (!settings.athanAudio) void soundscape.playAthan(false).then(() => soundscape.stopAthan())
+                  set('athanAudio', !settings.athanAudio)
+                }}
+              >
+                Athan audio {settings.athanAudio ? 'on' : 'off'}
               </button>
             </div>
             <label>
