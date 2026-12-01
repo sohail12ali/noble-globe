@@ -642,7 +642,9 @@ export default function App() {
         ripples={ripples}
         framing={
           isMasjid
-            ? { x: compact ? 0 : -0.5, y: compact ? 0.45 : -0.02, zoom: compact ? 3.9 : 3.55 }
+            ? phone && portrait
+              ? { x: 0, y: 0.95, zoom: 8.2 }
+              : { x: compact ? 0 : -0.5, y: compact ? 0.45 : -0.02, zoom: compact ? 3.9 : 3.55 }
             : phone
               ? // Portrait phones: fit the globe's width, lifted between header and sheet
                 { x: 0, y: portrait ? 0.34 : 0.05, zoom: portrait ? 8.4 : 4.2 }
@@ -669,7 +671,10 @@ export default function App() {
           world={world}
           worldPulse={worldPulse}
           onPlace={choose}
-          onFlyTo={(lat, lng, zoom) => setFlyTo({ lat, lng, zoom, nonce: Date.now() })}
+          onFlyTo={(lat, lng, zoom) =>
+            // The tour's distances are tuned for a landscape TV; portrait phones need ~2.3x to fit the globe
+            setFlyTo({ lat, lng, zoom: zoom && phone && portrait ? zoom * 2.3 : zoom, nonce: Date.now() })
+          }
           onMethod={setMethod}
           onMadhab={setMadhab}
           onToggle12Hour={() => setUse12Hour((v) => !v)}

@@ -937,3 +937,197 @@
     transition: none !important;
   }
 }
+
+/* Portrait phones: the dashboard reads as a vertical card stack sized by width */
+@media (max-aspect-ratio: 1/1) and (max-width: 760px) {
+  .masjid {
+    gap: 2.4vw;
+    padding: calc(env(safe-area-inset-top, 0px) + 3vw) 3vw calc(env(safe-area-inset-bottom, 0px) + 3vw);
+    grid-template-rows: auto minmax(30vh, 1fr) auto auto;
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+
+  .masjid .m-eyebrow {
+    font-size: 2.6vw;
+  }
+
+  .m-brand h1 {
+    font-size: 7vw;
+  }
+
+  .m-mark {
+    width: 7vw;
+    height: 8vw;
+  }
+
+  .m-sub {
+    font-size: 3vw;
+  }
+
+  .m-sub [lang="ar"] {
+    font-size: 3.6vw;
+  }
+
+  .m-hm {
+    font-size: 13vw;
+  }
+
+  .m-sec {
+    font-size: 4vw;
+  }
+
+  .m-clock {
+    padding-left: 3vw;
+  }
+
+  .m-next {
+    padding: 3vw 3.6vw;
+  }
+
+  .m-next-name {
+    font-size: 10vw;
+  }
+
+  .m-next-ar {
+    font-size: 4.4vw;
+  }
+
+  .m-countdown {
+    font-size: 7vw;
+  }
+
+  .m-next-at,
+  .m-jumuah,
+  .m-chip strong {
+    font-size: 3.2vw;
+  }
+
+  .m-thead {
+    font-size: 2.4vw;
+  }
+
+  .m-row {
+    padding-block: 1.6vw;
+  }
+
+  .m-name {
+    font-size: 4.6vw;
+  }
+
+  .m-name small {
+    font-size: 3.4vw;
+  }
+
+  .m-time {
+    font-size: 5vw;
+  }
+
+  .m-row.is-sunrise .m-name,
+  .m-row.is-sunrise .m-time {
+    font-size: 3.6vw;
+  }
+
+  .m-chip span {
+    font-size: 2.2vw;
+  }
+
+  .m-world {
+    grid-area: stage;
+    align-self: end;
+    padding: 3vw;
+    border-radius: 3.6vw;
+  }
+
+  .m-share-legend,
+  .m-calls em {
+    font-size: 2.8vw;
+  }
+
+  .m-calls li {
+    font-size: 3.3vw;
+  }
+
+  .m-calls li:nth-child(n + 3) {
+    display: none;
+  }
+
+  .m-caption {
+    margin-top: 0;
+    padding: 2vw 3.6vw;
+  }
+
+  .m-caption p {
+    font-size: 3.6vw;
+  }
+
+  .m-caption small {
+    font-size: 2.8vw;
+  }
+
+  .m-ticker {
+    min-height: 18vw;
+    padding: 3vw;
+  }
+
+  .m-ayah-ar {
+    font-size: 5.4vw;
+  }
+
+  .m-ayah-en,
+  .m-skyline,
+  .m-asma-en {
+    font-size: 3.4vw;
+  }
+
+  .m-asma {
+    font-size: 9vw;
+  }
+
+  .m-asma-tr {
+    font-size: 5.4vw;
+  }
+
+  .m-orbits {
+    grid-template-columns: 1fr;
+    gap: 2vw;
+  }
+
+  .m-orbits-row {
+    justify-content: center;
+  }
+
+  .m-orbits-row .orbit-svg {
+    width: 12vw;
+    height: 12vw;
+  }
+
+  .m-ov-ar {
+    font-size: 16vw;
+  }
+
+  .m-ov-title {
+    font-size: 9vw;
+  }
+
+  .m-ov-sub {
+    font-size: 4vw;
+    padding: 0 6vw;
+  }
+
+  .m-ov-count {
+    font-size: 30vw;
+  }
+
+  .m-controls {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 22vw);
+    right: 3vw;
+    left: 3vw;
+    justify-content: center;
+  }
+
+  .m-controls button {
+    font-size: 12px;
+    padding: 0.7em 1.1em;
+  }
+}
