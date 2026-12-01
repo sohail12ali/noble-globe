@@ -460,6 +460,21 @@ export function Hud({
         <button type="button" className="btn-icon sm panel-collapse" onClick={() => onToggleChrome('panel')} aria-label="Collapse inspector" data-tip="Collapse · I">
           <Icon name="chevronRight" size={16} />
         </button>
+        <button
+          type="button"
+          className="sheet-peek-row"
+          style={{ '--period': period.color } as CSSProperties}
+          onClick={() => setSheet((v) => (v === 'peek' ? 'half' : 'peek'))}
+        >
+          <span className="swatch" style={{ '--swatch': period.color } as CSSProperties} />
+          <strong>{period.label}</strong>
+          <span className="peek-ar" lang="ar">
+            {period.arabic}
+          </span>
+          <span className="peek-next">
+            {next.label} in <b>{formatShortCountdown(schedule.nextAt - now.getTime())}</b>
+          </span>
+        </button>
         <div className="panel-header">
           <div className="panel-place">
             <div className="date-row">

@@ -252,6 +252,9 @@ export function GlobeScene({
     if (!group.current) return
     group.current.rotation.y = opening.yaw
     group.current.rotation.x = opening.pitch
+    // Start at the framed distance instead of easing out from the default camera
+    camera.position.z = targetZoom.current
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opening])
 
   useEffect(() => {
