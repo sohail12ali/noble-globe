@@ -1,0 +1,5 @@
+# Cloudflare Pages: static build of Noble Salah — Living Globe
+# Deploy: npm run deploy:cf   (after `npx wrangler login`)
+name = "noble-salah"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
