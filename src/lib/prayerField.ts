@@ -1,4 +1,4 @@
-import { Coordinates, PrayerTimes } from 'adhan'
+import { Coordinates, PrayerTimes, Rounding } from 'adhan'
 import { PERIOD_IDS, type PeriodId } from './periods'
 import { makeParams, type HighLatId, type MadhabId, type MethodId } from './prayer'
 
@@ -86,6 +86,9 @@ function rowAt(
   try {
     const coords = new Coordinates(lat, 0)
     const params = makeParams(method, madhab, highLat, coords)
+    // Unrounded times: minute-rounding makes each latitude row snap in 1-minute (0.25°)
+    // steps, which draws the wavefronts and colour edges as visible staircases.
+    params.rounding = Rounding.None
     const nowMs = now.getTime()
     let slot = 0
     for (const day of [-1, 0, 1]) {
