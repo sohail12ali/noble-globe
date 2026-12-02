@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WarpSpeed } from './components/ChronosBar'
 import { Hud } from './components/Hud'
 import {
+  DEFAULT_LAND_DOTS,
   DEFAULT_LAYERS,
+  type LandDots,
   PrayerGlobe,
   type FlyTarget,
   type GlobeHandle,
@@ -65,6 +67,7 @@ type StoredPrefs = {
   flow?: number
   flowOn?: boolean
   chimesOn?: boolean
+  landDots?: Partial<LandDots>
 }
 
 function loadPrefs(): StoredPrefs {
@@ -150,6 +153,7 @@ export default function App() {
   // Flowing colour waves are opt-in (Configure -> Prayer colour layers)
   const [flowOn, setFlowOn] = useState<boolean>(initialPrefs.flowOn ?? false)
   const [chimesOn, setChimesOn] = useState<boolean>(initialPrefs.chimesOn ?? true)
+  const [landDots, setLandDots] = useState<LandDots>(() => ({ ...DEFAULT_LAND_DOTS, ...initialPrefs.landDots }))
   const [savedIds, setSavedIds] = useState<Set<string>>(
     () => new Set(initialPrefs.saved ?? ['makkah', 'madinah', 'jerusalem', 'istanbul']),
   )
@@ -228,12 +232,13 @@ export default function App() {
         flow,
         flowOn,
         chimesOn,
+        landDots,
       }
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     } catch {
       // Ignore storage quota errors
     }
-  }, [bandOpacity, chimesOn, chrome, flow, flowOn, highLat, layers, madhab, method, savedIds, surfaceMode, use12Hour])
+  }, [bandOpacity, chimesOn, chrome, landDots, flow, flowOn, highLat, layers, madhab, method, savedIds, surfaceMode, use12Hour])
 
   const schedule = useMemo(
     () => getSchedule(selected, now, method, madhab, highLat),
@@ -655,6 +660,7 @@ export default function App() {
         flyTo={flyTo}
         bandOpacity={isMasjid ? [0.6, 0.6, 0.6, 0.6, 0.6, 0.6] : bandOpacity}
         flow={!isMasjid && flowOn ? flow : 0}
+        landDots={landDots}
         focusNonce={focusNonce}
         zoomRef={zoomRef}
         onSelect={choose}
@@ -745,6 +751,8 @@ export default function App() {
           onFlowOn={setFlowOn}
           chimesOn={chimesOn}
           onChimes={setChimesOn}
+          landDots={landDots}
+          onLandDots={(patch) => setLandDots((prev) => ({ ...prev, ...patch }))}
         />
       )}
     </div>
