@@ -18,17 +18,17 @@ import { PERIOD_LIST } from '../lib/periods'
 import type { Place } from '../lib/cities'
 import {
   burnInOffset,
-  dayOfYear,
   isFriday,
-  useDisplayContent,
   usePointerActive,
   useWakeLock,
 } from './displayHooks'
-import { IQAMAH_PRAYERS, iqamahAt, loadSettings, localTimeMs, saveSettings, type IqamahPrayer, type MasjidSettings } from './masjidSettings'
+import { IQAMAH_PRAYERS, buildSetupLink, iqamahAt, loadSettings, localTimeMs, saveSettings, type IqamahPrayer, type MasjidSettings } from './masjidSettings'
 import { MasjidSettingsPanel } from './MasjidSettingsPanel'
 import './masjid.css'
 import { soundscape } from '../lib/soundscape'
-import { ORBIT_SCENES, ORBIT_VERSES, OrbitScene } from '../components/Orbits'
+import { Icon } from '../components/Icons'
+import { Marquee, ReflectionCard } from '../components/Reflection'
+import { SetupCard } from './SetupCard'
 
 type Props = {
   now: Date
@@ -81,7 +81,11 @@ export function MasjidDisplay({
   const [settings, setSettings] = useState<MasjidSettings>(loadSettings)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const pointerActive = usePointerActive()
-  const { ayat, names } = useDisplayContent()
+  const [toast, setToast] = useState<string | null>(null)
+  const flash = (msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast(null), 3200)
+  }
   useWakeLock(true)
 
   useEffect(() => saveSettings(settings), [settings])
@@ -245,14 +249,6 @@ export function MasjidDisplay({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tourStep, settings.tour, phase.kind, place.lat, place.lng])
-
-  // ---- Ticker content --------------------------------------------------------------------------
-  const doy = dayOfYear(now, tz)
-  const ayah = ayat.length ? ayat[(doy - 1) % ayat.length] : null
-  const slide = Math.floor(nowMs / 18_000)
-  const nameOfAllah = names.length ? names[slide % names.length] : null
-  const slideKinds = ['ayah', 'name', 'orbits', 'sky', ...(settings.announcement.trim() ? ['notice'] : [])] as const
-  const tickerKind = slideKinds[Math.floor(nowMs / 18_000 / 1) % slideKinds.length]
 
   const sky = useMemo(() => {
     const sun = subsolarCoordinates(now)
@@ -444,55 +440,14 @@ export function MasjidDisplay({
       </section>
 
       <footer className="m-ticker">
-        <div className="m-ticker-slide" key={`${tickerKind}-${slide}`}>
-          {tickerKind === 'ayah' && ayah ? (
-            <>
-              <p className="m-ayah-ar" lang="ar" dir="rtl">
-                {ayah.ar}
-              </p>
-              <p className="m-ayah-en">
-                “{ayah.en}” <cite>— {ayah.n} {ayah.s}:{ayah.a}</cite>
-              </p>
-            </>
-          ) : tickerKind === 'name' && nameOfAllah ? (
-            <div className="m-name-of-allah">
-              <span className="m-num">{nameOfAllah.n}</span>
-              <span className="m-asma" lang="ar">
-                {nameOfAllah.ar}
-              </span>
-              <span className="m-asma-tr">{nameOfAllah.tr}</span>
-              <span className="m-asma-en">{nameOfAllah.en}</span>
-            </div>
-          ) : tickerKind === 'orbits' ? (
-            <div className="m-orbits">
-              <div className="m-orbits-row" aria-hidden="true">
-                {ORBIT_SCENES.map((scene) => (
-                  <OrbitScene key={scene.id} id={scene.id} />
-                ))}
-              </div>
-              <div>
-                <p className="m-ayah-ar" lang="ar" dir="rtl">
-                  {ORBIT_VERSES[0].ar}
-                </p>
-                <p className="m-ayah-en">
-                  {ORBIT_VERSES[0].en} <cite>{ORBIT_VERSES[0].ref}</cite>
-                </p>
-              </div>
-            </div>
-          ) : tickerKind === 'notice' ? (
-            <p className="m-notice">{settings.announcement}</p>
-          ) : (
-            <p className="m-skyline">
-              <span>
-                ☾ {sky.lunar.name} <small lang="ar">{sky.lunar.arabic}</small>
-              </span>
-              <span>Day length {schedule.dayLengthMinutes ? `${Math.floor(schedule.dayLengthMinutes / 60)}h ${schedule.dayLengthMinutes % 60}m` : '—'}</span>
-              <span>Last third of the night {formatTime(schedule.sunnah.lastThirdOfTheNight, tz, use12Hour)}</span>
-              <span>{Math.round(schedule.distanceToKaabaKm).toLocaleString()} km to the Kaaba</span>
-            </p>
-          )}
-        </div>
+        <Marquee announcement={settings.announcement} />
       </footer>
+
+      {settings.reflections && phase.kind === 'normal' ? (
+        <div className="m-reflection-slot">
+          <ReflectionCard variant="tv" />
+        </div>
+      ) : null}
 
       {phase.kind === 'adhan' ? (
         <div className="m-overlay m-overlay-adhan" style={{ '--c': PERIODS[phase.row.id].color } as CSSProperties}>
@@ -525,23 +480,53 @@ export function MasjidDisplay({
         </div>
       ) : null}
 
-      <div className="m-controls">
-        <button type="button" onClick={() => setSettingsOpen(true)}>
-          Settings
+      <nav className="m-toolbar" aria-label="Display controls">
+        <button type="button" className="m-tool" onClick={() => setSettingsOpen(true)}>
+          <Icon name="settings" size={17} />
+          <span>Settings</span>
         </button>
         <button
           type="button"
+          className="m-tool"
+          onClick={() => {
+            void navigator.clipboard?.writeText(buildSetupLink(settings)).then(() => flash('Setup link copied: open it on another screen'))
+          }}
+        >
+          <Icon name="share" size={17} />
+          <span>Copy setup link</span>
+        </button>
+        <button
+          type="button"
+          className="m-tool"
           onClick={() => {
             if (document.fullscreenElement) void document.exitFullscreen()
             else void document.documentElement.requestFullscreen?.().catch(() => {})
           }}
         >
-          Full screen
+          <Icon name="fullscreen" size={17} />
+          <span>Full screen</span>
         </button>
-        <button type="button" onClick={onExit}>
-          Exit TV
+        <button type="button" className="m-tool" onClick={onExit}>
+          <Icon name="close" size={17} />
+          <span>Exit TV</span>
         </button>
-      </div>
+      </nav>
+
+      {toast ? (
+        <div className="m-toast" role="status" key={toast}>
+          {toast}
+        </div>
+      ) : null}
+
+      {!settings.configured && !settingsOpen ? (
+        <SetupCard
+          settings={settings}
+          world={world}
+          onSave={(patch) => setSettings((s) => ({ ...s, ...patch }))}
+          onMore={() => setSettingsOpen(true)}
+          onSkip={() => setSettings((s) => ({ ...s, configured: true }))}
+        />
+      ) : null}
 
       {settingsOpen ? (
         <MasjidSettingsPanel

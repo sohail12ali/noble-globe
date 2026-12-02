@@ -3,7 +3,7 @@ import { CITIES } from '../lib/cities'
 import { METHOD_OPTIONS, type MadhabId, type MethodId } from '../lib/prayer'
 import { PERIODS } from '../lib/periods'
 import { fold, searchWorld, type WorldCities } from '../lib/worldCities'
-import type { IqamahPrayer, MasjidSettings } from './masjidSettings'
+import { buildSetupLink, defaultSettings, type IqamahPrayer, type MasjidSettings } from './masjidSettings'
 import { soundscape } from '../lib/soundscape'
 
 type Props = {
@@ -34,6 +34,8 @@ export function MasjidSettingsPanel({
   onClose,
 }: Props) {
   const [query, setQuery] = useState('')
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [copied, setCopied] = useState(false)
   const set = <K extends keyof MasjidSettings>(key: K, value: MasjidSettings[K]) => onChange({ ...settings, [key]: value })
 
   const matches = useMemo(() => {
@@ -203,9 +205,12 @@ export function MasjidSettingsPanel({
               >
                 Athan audio {settings.athanAudio ? 'on' : 'off'}
               </button>
+              <button type="button" aria-pressed={settings.reflections} onClick={() => set('reflections', !settings.reflections)}>
+                Reflections {settings.reflections ? 'on' : 'off'}
+              </button>
             </div>
             <label>
-              <span>Announcement (shown in the ticker)</span>
+              <span>Announcement (scrolls in the bottom strip)</span>
               <textarea
                 rows={2}
                 value={settings.announcement}
@@ -214,9 +219,50 @@ export function MasjidSettingsPanel({
               />
             </label>
             <p className="m-hint">
-              Settings stay on this screen's browser. Tip: open <code>?display=masjid</code> on the TV and press Full
-              screen. The display keeps itself awake and drifts a few pixels to protect the panel.
+              Settings are saved on this screen only. To set up another TV the same way, copy the setup link and open it
+              there. The display keeps itself awake and drifts a few pixels to protect the panel.
             </p>
+          </section>
+
+          <section>
+            <h3>Share & reset</h3>
+            <div className="m-seg">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(buildSetupLink(settings)).then(() => {
+                    setCopied(true)
+                    window.setTimeout(() => setCopied(false), 2400)
+                  })
+                }}
+              >
+                {copied ? 'Link copied ✓' : 'Copy setup link'}
+              </button>
+              {confirmReset ? (
+                <>
+                  <button
+                    type="button"
+                    className="m-danger"
+                    onClick={() => {
+                      onChange({ ...defaultSettings(), configured: false })
+                      setConfirmReset(false)
+                    }}
+                  >
+                    Yes, reset everything
+                  </button>
+                  <button type="button" onClick={() => setConfirmReset(false)}>
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => setConfirmReset(true)}>
+                  Reset display settings
+                </button>
+              )}
+            </div>
+            {confirmReset ? (
+              <p className="m-hint">Name, city, iqamah times and the announcement return to defaults on this screen.</p>
+            ) : null}
           </section>
         </div>
       </div>

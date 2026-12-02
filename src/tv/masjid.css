@@ -1131,3 +1131,402 @@
     padding: 0.7em 1.1em;
   }
 }
+
+/* ==========================================================================
+   v2: toolbar, marquee strip, reflections, first-run setup
+   ========================================================================== */
+
+/* The old floating buttons are gone; this toolbar lives in the top-centre gap */
+.m-controls {
+  display: none !important;
+}
+
+.m-toolbar {
+  position: fixed;
+  top: 2.4vmin;
+  left: 50%;
+  transform: translate(-50%, -140%);
+  z-index: 7;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(8, 10, 18, 0.86);
+  backdrop-filter: blur(16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.masjid.show-controls .m-toolbar {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.m-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px 0 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px Outfit, sans-serif;
+  cursor: pointer;
+}
+
+.m-tool:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--line);
+}
+
+.m-toast {
+  position: fixed;
+  top: 9vmin;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  background: rgba(8, 10, 18, 0.92);
+  color: var(--gold);
+  font-size: 14px;
+  animation: m-rise 0.5s ease both;
+}
+
+/* Tour caption: lower right of the globe, clear of the reflection card */
+.m-caption {
+  align-self: end;
+  justify-self: end;
+  margin: 0 0 2vmin;
+}
+
+/* ---- Marquee strip ---- */
+.m-ticker {
+  min-height: 0;
+  height: 9vmin;
+  padding: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.marquee {
+  height: 100%;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  height: 100%;
+  animation: marquee var(--mq-duration, 120s) linear infinite;
+}
+
+.marquee-row {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.marquee-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1.4vmin;
+  padding: 0 2.2vmin;
+  white-space: nowrap;
+}
+
+.mq-ar {
+  font-family: 'Amiri', serif;
+  font-size: 3.6vmin;
+  color: var(--gold);
+  line-height: 1;
+}
+
+.mq-tr {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: 2.8vmin;
+  color: var(--ink);
+}
+
+.mq-en {
+  font-size: 1.9vmin;
+  color: var(--muted);
+}
+
+.marquee-item.is-dhikr .mq-ar {
+  color: #9fe3d1;
+}
+
+.marquee-item.is-notice .mq-tr {
+  color: var(--gold);
+  font-family: Outfit, sans-serif;
+  font-size: 1.6vmin;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.marquee-item.is-notice .mq-en {
+  color: var(--ink);
+  font-size: 2.4vmin;
+}
+
+.mq-sep {
+  align-self: center;
+  width: 0.8vmin;
+  height: 0.8vmin;
+  margin-left: 2.2vmin;
+  transform: rotate(45deg);
+  background: var(--gold);
+  opacity: 0.6;
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ---- Reflection over the globe ---- */
+.m-reflection-slot {
+  grid-area: stage;
+  align-self: start;
+  justify-self: start;
+  width: min(40vw, 72vmin);
+  margin-top: 0.5vmin;
+  pointer-events: none;
+}
+
+.reflection-tv {
+  padding: 2vmin 2.4vmin 2.2vmin;
+  border-radius: 2vmin;
+}
+
+.reflection-tv .reflection-kicker {
+  font-size: 1.3vmin;
+}
+
+.reflection-tv .reflection-ar {
+  font-size: 3.4vmin;
+}
+
+.reflection-tv .reflection-en {
+  font-size: 2.1vmin;
+}
+
+.reflection-tv .reflection-ref {
+  font-size: 1.5vmin;
+}
+
+.reflection-tv.is-long .reflection-ar {
+  font-size: 2.8vmin;
+}
+
+.reflection-tv.is-long .reflection-en {
+  font-size: 1.8vmin;
+}
+
+/* ---- Next-prayer card: a gentle breathing glow ---- */
+.m-next::after {
+  content: '';
+  position: absolute;
+  inset: -40% -10% auto auto;
+  width: 60%;
+  height: 120%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 22%, transparent), transparent 65%);
+  animation: m-glow 7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.m-row.is-current {
+  position: relative;
+  overflow: hidden;
+}
+
+.m-row.is-current::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.07) 50%, transparent 70%);
+  background-size: 250% 100%;
+  animation: m-sheen 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes m-glow {
+  50% {
+    opacity: 0.45;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes m-sheen {
+  0% {
+    background-position: 120% 0;
+  }
+  60%,
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+/* ---- First-run setup ---- */
+.m-setup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  background: rgba(3, 4, 9, 0.62);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.m-setup {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  display: grid;
+  gap: 14px;
+  padding: 26px 26px 22px;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: #0b0d16;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+  font-size: 14px;
+  animation: m-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.m-setup-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.m-setup-head .m-eyebrow {
+  font-size: 11px;
+}
+
+.m-setup h2 {
+  margin: 2px 0 0;
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-weight: 400;
+  font-size: 30px;
+}
+
+.m-setup-lede {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.m-setup label {
+  display: grid;
+  gap: 6px;
+}
+
+.m-setup label > span:first-child {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.m-setup input {
+  font: inherit;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 11px 12px;
+  width: 100%;
+}
+
+.m-setup-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.m-setup-search svg {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+}
+
+.m-setup-search input {
+  padding-left: 38px;
+}
+
+.m-setup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.m-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font: 600 13.5px Outfit, sans-serif;
+  cursor: pointer;
+}
+
+.m-btn.ghost {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.m-btn.gold {
+  border: 0;
+  color: #1a1408;
+  background: linear-gradient(135deg, #f3dca2, #cfa452);
+}
+
+.m-danger {
+  color: #ff9a8a !important;
+  border-color: rgba(255, 120, 100, 0.5) !important;
+}
+
+@media (max-aspect-ratio: 1/1) and (max-width: 760px) {
+  .m-reflection-slot {
+    display: none;
+  }
+
+  .m-ticker {
+    height: 14vw;
+  }
+
+  .mq-ar {
+    font-size: 5.4vw;
+  }
+
+  .mq-tr {
+    font-size: 4.4vw;
+  }
+
+  .mq-en {
+    font-size: 3.2vw;
+  }
+
+  .m-tool span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation-duration: calc(var(--mq-duration, 120s) * 3) !important;
+  }
+}

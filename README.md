@@ -35,6 +35,9 @@ Kaaba — with Yā-Sīn 36:40, Al-Anbiyāʾ 21:33 and Yā-Sīn 36:38.
 - Cinematic globe tour (your masjid → a city where the adhan just began → Makkah → next).
 - Keeps the screen awake, hides the cursor, drifts a few pixels against burn-in.
 
+**Learn as you watch** — Reflection cards bring a verse (curated: prayer, remembrance,
+patience, hope; Sahih International) every minute; the TV strip scrolls the 99 Names and dhikr.
+
 **Interface** — every part can be hidden: header, dock, inspector (`H` hides all, `I`, `B`).
 The app opens on the visitor’s home city, guessed from the device time zone (no network
 request, no prompt), refined only if location was already granted.
@@ -49,7 +52,8 @@ npm run dev
 Data is generated from the sibling `noble-salah` repo and committed under `public/data`:
 
 ```bash
-node scripts/build-data.mjs ../noble-salah
+node scripts/build-data.mjs ../noble-salah   # cities, ayat, 99 Names, reflections
+node scripts/make-icon.mjs                   # favicon from the mark geometry
 ```
 
 ## Deploy

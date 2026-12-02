@@ -67,7 +67,9 @@ type StoredPrefs = {
   flow?: number
   flowOn?: boolean
   chimesOn?: boolean
-  landDots?: Partial<LandDots>
+  /** v3: dotted land became the default */
+  landDots3?: Partial<LandDots>
+  reflections?: boolean
 }
 
 function loadPrefs(): StoredPrefs {
@@ -153,7 +155,8 @@ export default function App() {
   // Flowing colour waves are opt-in (Configure -> Prayer colour layers)
   const [flowOn, setFlowOn] = useState<boolean>(initialPrefs.flowOn ?? false)
   const [chimesOn, setChimesOn] = useState<boolean>(initialPrefs.chimesOn ?? true)
-  const [landDots, setLandDots] = useState<LandDots>(() => ({ ...DEFAULT_LAND_DOTS, ...initialPrefs.landDots }))
+  const [landDots, setLandDots] = useState<LandDots>(() => ({ ...DEFAULT_LAND_DOTS, ...initialPrefs.landDots3 }))
+  const [reflectionsOn, setReflectionsOn] = useState<boolean>(initialPrefs.reflections ?? true)
   const [savedIds, setSavedIds] = useState<Set<string>>(
     () => new Set(initialPrefs.saved ?? ['makkah', 'madinah', 'jerusalem', 'istanbul']),
   )
@@ -232,13 +235,14 @@ export default function App() {
         flow,
         flowOn,
         chimesOn,
-        landDots,
+        landDots3: landDots,
+        reflections: reflectionsOn,
       }
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     } catch {
       // Ignore storage quota errors
     }
-  }, [bandOpacity, chimesOn, chrome, landDots, flow, flowOn, highLat, layers, madhab, method, savedIds, surfaceMode, use12Hour])
+  }, [bandOpacity, chimesOn, chrome, landDots, reflectionsOn, flow, flowOn, highLat, layers, madhab, method, savedIds, surfaceMode, use12Hour])
 
   const schedule = useMemo(
     () => getSchedule(selected, now, method, madhab, highLat),
@@ -315,6 +319,31 @@ export default function App() {
       strength: Math.max(0.25, 1 - call.minutes / 12) * Math.min(1, 0.45 + Math.log10(call.pop / 4e5) * 0.5),
     }))
   }, [worldPulse])
+
+  /** Every display preference back to its default. Saved places are kept. */
+  const resetDefaults = useCallback(() => {
+    setMethod('MuslimWorldLeague')
+    setMadhab('shafi')
+    setHighLat('recommended')
+    setUse12Hour(false)
+    setSurfaceMode('earth')
+    setLayers({ ...DEFAULT_LAYERS })
+    setChrome({ brand: true, panel: true, dock: true })
+    setBandOpacity([0.6, 0.6, 0.6, 0.6, 0.6, 0.6])
+    setFlow(0.6)
+    setFlowOn(false)
+    setChimesOn(true)
+    setLandDots({ ...DEFAULT_LAND_DOTS })
+    setReflectionsOn(true)
+    setSpin(true)
+    setLockedHighlight(null)
+    setZenMode(false)
+    soundscape.setVolume(0.7)
+    if (soundscape.isEnabled()) {
+      soundscape.disable()
+      setSoundOn(false)
+    }
+  }, [])
 
   const toggleChrome = useCallback((key: keyof Chrome | 'all') => {
     setChrome((prev) => {
@@ -739,6 +768,9 @@ export default function App() {
           onSetWarp={handleSetWarp}
           onReturnLive={returnLive}
           onOpenMasjid={() => switchDisplay('masjid')}
+          reflectionsOn={reflectionsOn}
+          onReflections={setReflectionsOn}
+          onResetDefaults={resetDefaults}
           chrome={chrome}
           onToggleChrome={toggleChrome}
           orbitsOpen={orbitsOpen}

@@ -1,4 +1,5 @@
-import type { ReactNode, SVGProps } from 'react'
+import { useId, type ReactNode, type SVGProps } from 'react'
+import { markDots } from '../lib/markGeometry'
 
 /**
  * Noble Salah icon family: 24px grid, 1.7 stroke, round caps and joins, drawn to sit
@@ -221,29 +222,42 @@ export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: numb
 }
 
 /**
- * The Noble Salah mark: a night globe held in a golden orbit, a crescent moon riding the
- * orbit, and the Kaaba as the still point at the centre. Kullun fī falak.
+ * The Noble Salah mark: a dotted globe in the five prayer colours, held in a golden orbit,
+ * with the crescent (hilal) rising at the upper right. Same geometry as public/favicon.svg.
  */
+const MARK_DOTS = markDots()
+
 export function NobleMark({ size = 40, className }: { size?: number; className?: string }) {
+  const id = useId().replace(/:/g, '')
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <defs>
-        <radialGradient id="nm-globe" cx="40%" cy="34%" r="70%">
-          <stop offset="0" stopColor="#2b4fa8" />
-          <stop offset="0.6" stopColor="#13224f" />
-          <stop offset="1" stopColor="#070b1c" />
+        <radialGradient id={`${id}g`} cx="50%" cy="50%" r="50%">
+          <stop offset="0.62" stopColor="#4c6fff" stopOpacity=".24" />
+          <stop offset="1" stopColor="#4c6fff" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id="nm-gold" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#f7e2a8" />
+        <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#f8e6b0" />
           <stop offset="1" stopColor="#c99a45" />
         </linearGradient>
       </defs>
-      <circle cx="32" cy="32" r="19" fill="url(#nm-globe)" />
-      <path d="M14 32h36M32 13c6 5.5 8 11.5 8 19s-2 13.5-8 19c-6-5.5-8-11.5-8-19s2-13.5 8-19z" fill="none" stroke="#7d9cff" strokeOpacity=".35" strokeWidth="1" />
-      <ellipse cx="32" cy="32" rx="29" ry="11.5" transform="rotate(-22 32 32)" fill="none" stroke="url(#nm-gold)" strokeWidth="2.2" />
-      <rect x="28.5" y="28.5" width="7" height="7" rx="0.8" fill="#0b0b0d" stroke="url(#nm-gold)" strokeWidth="1" />
-      <path d="M28.5 30.6h7" stroke="url(#nm-gold)" strokeWidth="1.2" />
-      <path d="M57 13.5a6.2 6.2 0 1 1-6.6-5.3 4.8 4.8 0 1 0 6.6 5.3z" fill="url(#nm-gold)" />
+      <circle cx="32" cy="33" r="25" fill={`url(#${id}g)`} />
+      <circle cx="32" cy="33" r="19.3" fill="#070a18" />
+      {MARK_DOTS.map((d, i) => (
+        <circle key={i} cx={d.x} cy={d.y} r={d.r} fill={d.c} fillOpacity={d.o} />
+      ))}
+      <ellipse
+        cx="32"
+        cy="33"
+        rx="27.5"
+        ry="9.5"
+        transform="rotate(-24 32 33)"
+        fill="none"
+        stroke={`url(#${id}a)`}
+        strokeWidth="1.4"
+        strokeOpacity=".92"
+      />
+      <path d="M55.8 12.6a7 7 0 1 1-7.6-6.1 5.3 5.3 0 1 0 7.6 6.1z" fill={`url(#${id}a)`} />
     </svg>
   )
 }

@@ -80,7 +80,7 @@ export type LandDots = {
   ocean: boolean
 }
 
-export const DEFAULT_LAND_DOTS: LandDots = { on: false, step: 1.4, size: 0.62, base: 0.18, ocean: false }
+export const DEFAULT_LAND_DOTS: LandDots = { on: true, step: 1.4, size: 0.62, base: 0.18, ocean: false }
 
 export type FlyTarget = { lat: number; lng: number; zoom?: number; nonce: number }
 
