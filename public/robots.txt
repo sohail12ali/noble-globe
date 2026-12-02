@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://noble-globe.noble-wave.com/sitemap.xml
+Sitemap: https://salah-globe.noble-wave.com/sitemap.xml
