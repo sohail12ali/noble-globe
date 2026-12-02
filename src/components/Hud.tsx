@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import type { GlobeLayers, GlobeSurfaceMode } from '../globe/PrayerGlobe'
+import type { GlobeLayers, GlobeSurfaceMode, LandDots } from '../globe/PrayerGlobe'
 import { CITIES, REGION_TABS, type Place, type RegionGroup } from '../lib/cities'
 import { formatCoordinates, getLunarInfo } from '../lib/geo'
 import { PERIODS, PERIOD_LIST, type PeriodId } from '../lib/periods'
@@ -96,6 +96,8 @@ type HudProps = {
   onFlowOn: (on: boolean) => void
   chimesOn: boolean
   onChimes: (on: boolean) => void
+  landDots: LandDots
+  onLandDots: (patch: Partial<LandDots>) => void
 }
 
 export function Hud({
@@ -162,6 +164,8 @@ export function Hud({
   onFlowOn,
   chimesOn,
   onChimes,
+  landDots,
+  onLandDots,
 }: HudProps) {
   const [layersOpen, setLayersOpen] = useState(false)
   const [soundOpen, setSoundOpen] = useState(false)
@@ -786,6 +790,8 @@ export function Hud({
                 onFlowOn={onFlowOn}
                 flow={flow}
                 onFlow={onFlow}
+                landDots={landDots}
+                onLandDots={onLandDots}
               />
             </div>
 
@@ -951,6 +957,8 @@ export function Hud({
                   onFlowOn={onFlowOn}
                   flow={flow}
                   onFlow={onFlow}
+                  landDots={landDots}
+                  onLandDots={onLandDots}
                 />
               </div>
             ) : null}

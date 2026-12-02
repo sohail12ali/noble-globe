@@ -34,6 +34,11 @@ uniform float uShowGrid;
 uniform float uTime;
 uniform float uBandOpacity[6];
 uniform float uFlow;
+uniform float uDots;
+uniform float uDotStep;
+uniform float uDotSize;
+uniform float uDotBase;
+uniform float uDotOcean;
 
 varying vec3 vObj;
 varying vec3 vWorldNormal;
@@ -239,6 +244,58 @@ void main() {
     surface = mix(surface, uGold * 1.08, shore * 0.78);
     surface = mix(vec3(dot(surface, vec3(0.33))) * vec3(0.8, 0.72, 0.55), surface, bandOp);
     surface *= studio * keep;
+  }
+
+  // Dotted land: draw the continents as a grid of round dots, each wearing the prayer
+  // at its centre (Dot-matrix globe style). Rows are evenly spaced in latitude; each
+  // parallel holds a whole number of dots so spacing stays even toward the poles.
+  if (uDots > 0.5) {
+    float stepDeg = uDotStep;
+    float latC = (floor(lat / stepDeg) + 0.5) * stepDeg;
+    float cosC = max(cos(radians(latC)), 0.08);
+    float nCells = max(1.0, floor(360.0 * cosC / stepDeg));
+    float lngStep = 360.0 / nCells;
+    float lngC = (floor((lng + 180.0) / lngStep) + 0.5) * lngStep - 180.0;
+    float cLat = cos(radians(latC));
+    vec3 cDir = vec3(-cos(radians(lngC)) * cLat, sin(radians(latC)), sin(radians(lngC)) * cLat);
+
+    float dAng = degrees(acos(clamp(dot(n, cDir), -1.0, 1.0)));
+    float rad = stepDeg * 0.5 * uDotSize;
+    float aa = max(fwidth(dAng) * 0.9, 1e-4);
+    float dotMask = 1.0 - smoothstep(rad - aa, rad + aa, dAng);
+    // Sub-pixel dots fade instead of shimmering when the globe is far away
+    dotMask *= clamp(rad / (aa * 1.6), 0.0, 1.0);
+
+    // Land test at the dot centre so every dot is whole (never half land, half sea)
+    vec3 ce = texture2D(uEarth, vec2((lngC + 180.0) / 360.0, (latC + 90.0) / 180.0)).rgb;
+    float cLand = uHasEarth > 0.5 ? 1.0 - smoothstep(0.018, 0.068, ce.b - max(ce.r, ce.g) * 0.9) : 1.0;
+    cLand = smoothstep(0.35, 0.65, cLand);
+
+    // Prayer at the dot centre, so each dot is a single colour
+    vec3 cPrayer = uColors[5];
+    float cKeep = 1.0;
+    float cOp = 1.0;
+    if (uHasBounds > 0.5) {
+      vec3 wc;
+      float wl;
+      float wt;
+      float sc;
+      evaluatePrayer(latC, lngC, cPrayer, cKeep, wc, wl, wt, sc, cOp);
+    }
+
+    float cSun = dot(cDir, sunDir);
+    float daylight = smoothstep(-0.14, 0.18, cSun);
+    vec3 neutral = mix(vec3(0.42, 0.44, 0.5), vec3(0.86, 0.84, 0.78), daylight);
+    vec3 dotCol = mix(neutral, cPrayer * (1.05 + 0.25 * daylight), clamp(cOp, 0.0, 1.0));
+    dotCol *= mix(0.55, 1.0, daylight) * mix(0.22, 1.0, cKeep);
+
+    // Background: how much of the underlying map shows between the dots
+    vec3 bg = mix(vec3(0.008, 0.011, 0.024), surface, uDotBase);
+    float oceanDot = (1.0 - cLand) * uDotOcean;
+    surface = bg;
+    surface = mix(surface, dotCol, dotMask * cLand);
+    surface = mix(surface, neutral * 0.35, dotMask * oceanDot * 0.6);
+    land = cLand * dotMask;
   }
 
   // Ocean sun glint

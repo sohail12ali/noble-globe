@@ -67,6 +67,21 @@ export type RippleSource = { lat: number; lng: number; period: PeriodId; strengt
 /** Where the globe sits on screen and how far the camera is (world units). */
 export type GlobeFraming = { x: number; y: number; zoom: number }
 
+/** Dotted land: continents drawn as a grid of prayer-coloured dots. */
+export type LandDots = {
+  on: boolean
+  /** Spacing between dots, degrees of arc (smaller = denser) */
+  step: number
+  /** Dot diameter as a fraction of the spacing */
+  size: number
+  /** How much of the underlying map shows between dots, 0..1 */
+  base: number
+  /** Faint dots over the oceans too */
+  ocean: boolean
+}
+
+export const DEFAULT_LAND_DOTS: LandDots = { on: false, step: 1.4, size: 0.62, base: 0.18, ocean: false }
+
 export type FlyTarget = { lat: number; lng: number; zoom?: number; nonce: number }
 
 export type GlobeHandle = {
@@ -101,6 +116,8 @@ type SceneProps = {
   spinSpeed?: number
   /** Per-prayer layer opacity, Fajr..Isha, 0..1 */
   bandOpacity?: number[]
+  /** Dot-matrix land rendering (Dotted land) */
+  landDots?: LandDots
   /** Strength of the westward-flowing colour waves, 0..1 */
   flow?: number
   focusNonce: number
@@ -136,6 +153,7 @@ export function GlobeScene({
   spinSpeed = 0.065,
   bandOpacity,
   flow = 0,
+  landDots,
   focusNonce,
   zoomRef,
   selectedBadgeRef,
@@ -189,6 +207,11 @@ export function GlobeScene({
         uVeil: { value: 0.7 },
         uBandOpacity: { value: [1, 1, 1, 1, 1, 1] },
         uFlow: { value: 0 },
+        uDots: { value: 0 },
+        uDotStep: { value: 1.4 },
+        uDotSize: { value: 0.62 },
+        uDotBase: { value: 0.18 },
+        uDotOcean: { value: 0 },
         uRippleDir: { value: Array.from({ length: 12 }, () => new THREE.Vector3(1, 0, 0)) },
         uRippleMeta: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) },
         uRippleCount: { value: 0 },
@@ -454,6 +477,15 @@ export function GlobeScene({
     if (flyTo.zoom) targetZoom.current = flyTo.zoom
     motion.current.vel = 0
   }, [flyTo])
+
+  useEffect(() => {
+    const d = landDots ?? DEFAULT_LAND_DOTS
+    material.uniforms.uDots.value = d.on ? 1 : 0
+    material.uniforms.uDotStep.value = d.step
+    material.uniforms.uDotSize.value = d.size
+    material.uniforms.uDotBase.value = d.base
+    material.uniforms.uDotOcean.value = d.ocean ? 1 : 0
+  }, [landDots, material])
 
   useEffect(() => {
     material.uniforms.uBandOpacity.value = bandOpacity ?? [1, 1, 1, 1, 1, 1]

@@ -113,4 +113,11 @@ export function PrayerGlobe(props: BaseSceneProps) {
 }
 
 export type { GlobeHandle, GlobeLayers, GlobeSurfaceMode }
-export { DEFAULT_LAYERS, type FlyTarget, type GlobeFraming, type RippleSource } from './GlobeScene'
+export {
+  DEFAULT_LAND_DOTS,
+  DEFAULT_LAYERS,
+  type FlyTarget,
+  type GlobeFraming,
+  type LandDots,
+  type RippleSource,
+} from './GlobeScene'

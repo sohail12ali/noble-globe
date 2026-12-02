@@ -1242,3 +1242,59 @@
     transform: scale(1.04);
   }
 }
+
+/* ---------- Land style (filled / dotted) ---------- */
+.land-style {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.seg-mini {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  border: 1px solid var(--btn-line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.seg-mini button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.seg-mini button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.seg-mini button[aria-pressed="true"] {
+  color: var(--gold);
+  background: var(--btn-on);
+  border-color: var(--btn-on-line);
+}
+
+.dots-config {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dots-swatch {
+  background: radial-gradient(circle, var(--gold) 0 2px, transparent 2.5px) center / 5px 5px !important;
+}
