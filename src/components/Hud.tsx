@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { GlobeLayers, GlobeSurfaceMode, LandDots } from '../globe/PrayerGlobe'
-import { CITIES, REGION_TABS, type Place, type RegionGroup } from '../lib/cities'
+import { CITIES, type Place } from '../lib/cities'
 import { formatCoordinates, getLunarInfo } from '../lib/geo'
 import { PERIODS, PERIOD_LIST, type PeriodId } from '../lib/periods'
 import {
@@ -21,12 +21,15 @@ import {
   type PrayerSchedule,
 } from '../lib/prayer'
 import { MoonDisc, QiblaAstrolabe, SolarHorizonChart } from './CelestialGraphics'
-import { searchWorld, type WorldCities } from '../lib/worldCities'
+import type { WorldCities } from '../lib/worldCities'
 import { formatAgo, formatIn, formatPopulation, type WorldPulse } from '../lib/worldPulse'
 import { ChronosBar, type WarpSpeed } from './ChronosBar'
 import { OrbitsCard } from './Orbits'
 import { LayerControls } from './LayerControls'
 import { Icon, NobleMark } from './Icons'
+import { CityPicker } from './CityPicker'
+import { AboutPanel, WelcomeCard, hasBeenWelcomed, markWelcomed } from './About'
+import { ReflectionCard } from './Reflection'
 import { soundscape } from '../lib/soundscape'
 import type { Chrome } from '../App'
 
@@ -98,6 +101,9 @@ type HudProps = {
   onChimes: (on: boolean) => void
   landDots: LandDots
   onLandDots: (patch: Partial<LandDots>) => void
+  reflectionsOn: boolean
+  onReflections: (on: boolean) => void
+  onResetDefaults: () => void
 }
 
 export function Hud({
@@ -166,21 +172,28 @@ export function Hud({
   onChimes,
   landDots,
   onLandDots,
+  reflectionsOn,
+  onReflections,
+  onResetDefaults,
 }: HudProps) {
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !hasBeenWelcomed())
+  const [confirmReset, setConfirmReset] = useState(false)
+  const closeWelcome = () => {
+    markWelcomed()
+    setWelcomeOpen(false)
+  }
   const [layersOpen, setLayersOpen] = useState(false)
   const [soundOpen, setSoundOpen] = useState(false)
   const [volume, setVolume] = useState(() => soundscape.getVolume())
   const [athanPlaying, setAthanPlaying] = useState(false)
   useEffect(() => soundscape.onAthanChange(setAthanPlaying), [])
   const [headerCompact, setHeaderCompact] = useState(false)
-  const [citiesOpen, setCitiesOpen] = useState(() => !window.matchMedia('(max-width: 760px)').matches)
   /** Mobile bottom sheet: peek (current prayer) -> half -> full */
   const [sheet, setSheet] = useState<'peek' | 'half' | 'full'>('peek')
   const sheetDrag = useRef<{ y: number } | null>(null)
-  const [query, setQuery] = useState('')
-  const [regionGroup, setRegionGroup] = useState<RegionGroup>('all')
   const [tab, setTab] = useState<InspectorTab>('schedule')
-  const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -191,36 +204,12 @@ export function Hud({
         target instanceof HTMLTextAreaElement
       if (event.key === '/' && !inField) {
         event.preventDefault()
-        searchInputRef.current?.focus()
-      } else if (event.key === 'Escape' && document.activeElement === searchInputRef.current) {
-        setQuery('')
-        searchInputRef.current?.blur()
+        setPickerOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-
-  const cities = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return CITIES.filter((city) => {
-      if (regionGroup === 'saved' && !savedIds.has(city.id)) return false
-      if (regionGroup !== 'all' && regionGroup !== 'saved' && city.group !== regionGroup) return false
-      if (!needle) return true
-      return `${city.name} ${city.region} ${city.arabic ?? ''}`.toLowerCase().includes(needle)
-    })
-  }, [query, regionGroup, savedIds])
-
-  const worldMatches = useMemo(() => {
-    if (!world || query.trim().length < 2) return []
-    const curated = new Set(cities.map((c) => `${c.name.toLowerCase()}|${c.region.toLowerCase()}`))
-    return searchWorld(world, query, 14).filter((p) => !curated.has(`${p.name.toLowerCase()}|${p.region.toLowerCase()}`))
-  }, [cities, query, world])
-
-  useEffect(() => {
-    const node = document.getElementById(`city-${selected.id}`)
-    node?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
-  }, [selected.id])
 
   const period = PERIODS[schedule.current]
   const next = PERIODS[schedule.next]
@@ -317,6 +306,15 @@ export function Hud({
               </h1>
             </div>
             <div className="brand-tools">
+              <button
+                type="button"
+                className="btn-icon sm"
+                onClick={() => setAboutOpen(true)}
+                aria-label="About this globe"
+                title="What is this? How to read the globe"
+              >
+                <Icon name="help" size={16} />
+              </button>
               <button
                 type="button"
                 className="btn-icon sm"
@@ -858,6 +856,10 @@ export function Hud({
                   <span>Contemplative soundscape</span>
                   <span className="layer-indicator">{soundOn ? 'On' : 'Off'}</span>
                 </button>
+                <button type="button" className="layer-row" aria-pressed={reflectionsOn} onClick={() => onReflections(!reflectionsOn)}>
+                  <span>Reflections (a verse that changes every minute)</span>
+                  <span className="layer-indicator">{reflectionsOn ? 'On' : 'Off'}</span>
+                </button>
               </div>
             </div>
 
@@ -869,6 +871,32 @@ export function Hud({
               </button>
               <small>Tip: bookmark <code>?display=masjid</code> on the mosque TV.</small>
             </div>
+
+            <p className="settings-section">Reset</p>
+            <div className="field">
+              <span>Return every setting on this page to its default. Your saved places are kept.</span>
+              {confirmReset ? (
+                <div className="reset-confirm">
+                  <button
+                    type="button"
+                    className="mini-action is-danger"
+                    onClick={() => {
+                      onResetDefaults()
+                      setConfirmReset(false)
+                    }}
+                  >
+                    Yes, reset to defaults
+                  </button>
+                  <button type="button" className="mini-action" onClick={() => setConfirmReset(false)}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="mini-action" onClick={() => setConfirmReset(true)}>
+                  Reset to defaults
+                </button>
+              )}
+            </div>
           </div>
         ) : null}
 
@@ -877,7 +905,7 @@ export function Hud({
         </p>
       </aside>
 
-      <div className={`bottom-stack ${citiesOpen ? '' : 'cities-closed'}`}>
+      <div className="bottom-stack">
         {chronosOpen || !isLive ? (
           <ChronosBar
             now={now}
@@ -1090,86 +1118,65 @@ export function Hud({
               </button>
             )
           })}
-          <button type="button" className="cities-toggle" onClick={() => setCitiesOpen((v) => !v)} aria-expanded={citiesOpen}>
-            <Icon name="search" size={14} />
-            Cities
-            <Icon name={citiesOpen ? 'chevronDown' : 'chevronUp'} size={14} />
+          <button
+            type="button"
+            className="place-btn"
+            onClick={() => setPickerOpen(true)}
+            style={{ '--swatch': period.color } as CSSProperties}
+            title="Choose a city ( / )"
+          >
+            <Icon name="locate" size={15} />
+            <span className="place-btn-name">{selected.name}</span>
+            <span className="place-btn-change">
+              <Icon name="search" size={13} />
+              Change
+            </span>
           </button>
         </div>
 
-        {citiesOpen ? (
-          <div className="cities-dock">
-            <div className="cities-filter-row">
-              <label className="search">
-                <Icon name="search" size={16} className="search-icon" />
-                <span className="sr">Find a city</span>
-                <input
-                  ref={searchInputRef}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={world ? `Search ${world.count.toLocaleString()} cities…` : 'Search cities…'}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                <kbd>/</kbd>
-              </label>
-              <div className="region-tabs" role="tablist" aria-label="Filter cities by region">
-                {REGION_TABS.map((rt) => (
-                  <button
-                    key={rt.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={regionGroup === rt.id}
-                    onClick={() => setRegionGroup(rt.id)}
-                  >
-                    {rt.id === 'saved' ? `Saved (${savedIds.size})` : rt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="rail">
-              {cities.length === 0 && worldMatches.length === 0 ? (
-                <p className="empty">
-                  {regionGroup === 'saved'
-                    ? 'Star any city in the inspector to pin it here.'
-                    : 'No city matches your search.'}
-                </p>
-              ) : null}
-              {cities.map((city) => {
-                const cityPeriod = pulse.periodsByCity[city.id] ?? 'isha'
-                return (
-                  <button
-                    key={city.id}
-                    id={`city-${city.id}`}
-                    type="button"
-                    className={city.id === selected.id ? 'is-on' : ''}
-                    style={{ '--swatch': PERIODS[cityPeriod].color } as CSSProperties}
-                    onClick={() => onSelect(city)}
-                  >
-                    <span className="rail-dot" aria-hidden="true" />
-                    {city.name}
-                  </button>
-                )
-              })}
-              {worldMatches.map((city) => (
-                <button
-                  key={city.id}
-                  id={`city-${city.id}`}
-                  type="button"
-                  className={`is-world ${city.id === selected.id ? 'is-on' : ''}`}
-                  onClick={() => onSelect(city)}
-                  title={`${city.name}, ${city.region}`}
-                >
-                  <span className="rail-dot" aria-hidden="true" />
-                  {city.name}
-                  <small>{city.region}</small>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
       </div>
+
+      {reflectionsOn && !orbitsOpen && !welcomeOpen ? (
+        <div className="reflection-explore-slot">
+          <ReflectionCard variant="explore" onClose={() => onReflections(false)} />
+        </div>
+      ) : null}
+
+      {pickerOpen ? (
+        <CityPicker
+          selected={selected}
+          savedIds={savedIds}
+          world={world}
+          periodsByCity={pulse.periodsByCity}
+          onSelect={onSelect}
+          onLocate={onLocate}
+          onClose={() => setPickerOpen(false)}
+        />
+      ) : null}
+
+      {aboutOpen ? (
+        <AboutPanel
+          onClose={() => setAboutOpen(false)}
+          onTv={() => {
+            setAboutOpen(false)
+            onOpenMasjid()
+          }}
+        />
+      ) : null}
+
+      {welcomeOpen && !aboutOpen ? (
+        <WelcomeCard
+          onClose={closeWelcome}
+          onAbout={() => {
+            closeWelcome()
+            setAboutOpen(true)
+          }}
+          onTv={() => {
+            closeWelcome()
+            onOpenMasjid()
+          }}
+        />
+      ) : null}
 
       {shortcutsOpen ? (
         <div className="modal-backdrop" onClick={onToggleShortcuts}>

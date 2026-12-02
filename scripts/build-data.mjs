@@ -252,3 +252,23 @@ fs.writeFileSync(
   JSON.stringify(asma.map((x) => ({ n: x.number, ar: x.arabic, tr: x.transliteration, en: x.meaning }))),
 )
 console.log(`asma: ${asma.length}`)
+
+// ---- Reflections: curated, self-contained verses for the screen ------------------------------
+// Prayer, remembrance, patience, hope. Text comes straight from the Noble Salah Quran files.
+const REFLECTIONS = [
+  [2, 45], [2, 152], [2, 153], [2, 186], [2, 238], [3, 8], [3, 139], [3, 190], [3, 191],
+  [4, 103], [7, 205], [9, 51], [11, 114], [13, 28], [14, 7], [14, 40], [17, 78], [17, 79], [20, 14],
+  [20, 114], [20, 130], [21, 87], [23, 1], [23, 2], [29, 45], [29, 69], [33, 41], [33, 42], [39, 53],
+  [40, 60], [50, 16], [51, 56], [55, 13], [62, 9], [62, 10], [65, 3], [87, 14],
+  [87, 15], [93, 3], [93, 5], [94, 5], [94, 6], [94, 7], [94, 8], [107, 4], [107, 5], [112, 1],
+  [36, 40], [21, 33], [36, 38], [2, 115], [25, 63], [31, 17], [76, 25], [76, 26],
+]
+const reflections = []
+for (const [s, a] of REFLECTIONS) {
+  if (!surahCache.has(s)) surahCache.set(s, JSON.parse(fs.readFileSync(path.join(assets, 'quran', `ayahs_${s}.json`), 'utf8')))
+  const v = surahCache.get(s).find((x) => x.ayah === a)
+  if (!v) continue
+  reflections.push({ s, a, n: chapterName(s), ar: v.arabic, en: v.translations?.['en.sahih'] ?? '' })
+}
+fs.writeFileSync(path.join(out, 'reflections.json'), JSON.stringify(reflections))
+console.log(`reflections: ${reflections.length}`)
