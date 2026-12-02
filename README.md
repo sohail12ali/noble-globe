@@ -1,5 +1,7 @@
 # Noble Salah — Living Globe
 
+**https://noble-globe.noble-wave.com** (canonical) · mirrors: noble-salah.pages.dev, sohail12ali.github.io/noble-globe
+
 A living Earth where every city glows in the prayer it is keeping. Watch the adhan roll
 across 36,943 cities beneath the true sun and moon, and put it on the masjid TV.
 
