@@ -251,7 +251,7 @@
   border-radius: 26px;
   border: 1px solid var(--btn-line);
   background:
-    radial-gradient(90% 60% at 0% 0%, rgba(223, 192, 124, 0.08), transparent 60%),
+    radial-gradient(90% 60% at 0% 0%, rgba(var(--gold-rgb), 0.08), transparent 60%),
     rgba(10, 11, 18, 0.97);
   box-shadow: 0 30px 100px rgba(0, 0, 0, 0.65);
   animation: pop-in 0.4s var(--ease) both;
@@ -278,7 +278,7 @@
 
 .about-lede {
   margin: 0;
-  color: rgba(245, 239, 230, 0.82);
+  color: rgba(var(--ivory-rgb), 0.82);
   font-size: 15px;
   line-height: 1.55;
 }
@@ -360,7 +360,7 @@
   gap: 10px;
   align-items: baseline;
   font-size: 13.5px;
-  color: rgba(245, 239, 230, 0.85);
+  color: rgba(var(--ivory-rgb), 0.85);
 }
 
 .about-try kbd {
@@ -379,7 +379,7 @@
   padding: 16px;
   border-radius: 18px;
   border: 1px solid var(--gold-dim);
-  background: rgba(223, 192, 124, 0.06);
+  background: rgba(var(--gold-rgb), 0.06);
 }
 
 .about-tv .btn {
@@ -413,6 +413,9 @@
   transform: translateX(-50%);
   z-index: 25;
   width: min(640px, calc(100vw - 24px));
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 16px;
@@ -420,7 +423,7 @@
   border-radius: 24px;
   border: 1px solid var(--gold-dim);
   background:
-    radial-gradient(100% 120% at 0% 0%, rgba(223, 192, 124, 0.12), transparent 60%),
+    radial-gradient(100% 120% at 0% 0%, rgba(var(--gold-rgb), 0.12), transparent 60%),
     rgba(9, 10, 17, 0.95);
   backdrop-filter: blur(18px);
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
@@ -443,7 +446,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 1.55;
-  color: rgba(245, 239, 230, 0.82);
+  color: rgba(var(--ivory-rgb), 0.82);
 }
 
 .welcome-legend {
@@ -464,6 +467,32 @@
   position: absolute;
   top: 12px;
   right: 12px;
+}
+
+/* Short screens: drop the mark and tighten so the actions stay in view */
+@media (max-height: 640px) {
+  .welcome {
+    grid-template-columns: 1fr;
+    bottom: 12px;
+    padding: 16px 18px;
+  }
+
+  .welcome > svg {
+    display: none;
+  }
+
+  .welcome h2 {
+    font-size: 24px;
+  }
+
+  .welcome p {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .welcome-legend {
+    margin: 8px 0 10px;
+  }
 }
 
 @keyframes welcome-in {
