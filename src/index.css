@@ -1,11 +1,13 @@
 :root {
+  --gold-rgb: 223, 192, 124;
+  --ivory-rgb: 245, 239, 230;
   --bg: #06070b;
-  --ivory: #f5efe6;
+  --ivory: rgb(var(--ivory-rgb));
   --muted: #a59a8c;
-  --gold: #dfc07c;
-  --gold-dim: rgba(223, 192, 124, 0.36);
-  --line: rgba(245, 239, 230, 0.13);
-  --line-strong: rgba(245, 239, 230, 0.24);
+  --gold: rgb(var(--gold-rgb));
+  --gold-dim: rgba(var(--gold-rgb), 0.36);
+  --line: rgba(var(--ivory-rgb), 0.13);
+  --line-strong: rgba(var(--ivory-rgb), 0.24);
   --panel: rgba(10, 11, 16, 0.76);
   --glass: rgba(11, 13, 18, 0.62);
   --shadow: 0 28px 90px rgba(0, 0, 0, 0.52);
@@ -60,7 +62,7 @@ select option {
 }
 
 ::selection {
-  background: rgba(223, 192, 124, 0.35);
+  background: rgba(var(--gold-rgb), 0.35);
 }
 
 :focus-visible {
@@ -83,7 +85,7 @@ select option {
 .app {
   height: 100%;
   background:
-    radial-gradient(620px 520px at 38% 48%, rgba(223, 192, 124, 0.11), transparent 64%),
+    radial-gradient(620px 520px at 38% 48%, rgba(var(--gold-rgb), 0.11), transparent 64%),
     radial-gradient(840px 600px at 36% 52%, rgba(54, 72, 148, 0.2), transparent 68%),
     var(--bg);
 }
@@ -115,7 +117,7 @@ select option {
   padding: 5px 11px 5px 9px;
   border-radius: 999px;
   background: rgba(8, 9, 14, 0.84);
-  border: 1px solid color-mix(in srgb, var(--pin-color, #dfc07c) 55%, rgba(245, 239, 230, 0.2));
+  border: 1px solid color-mix(in srgb, var(--pin-color, var(--gold)) 55%, rgba(var(--ivory-rgb), 0.2));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(10px);
   color: var(--ivory);
@@ -288,7 +290,7 @@ h1 {
   background: var(--glass);
   backdrop-filter: blur(14px);
   font-size: 12px;
-  color: rgba(245, 239, 230, 0.88);
+  color: rgba(var(--ivory-rgb), 0.88);
 }
 
 .imminent-pill:hover {
@@ -348,7 +350,7 @@ h1 {
 }
 
 .mode-pills .tool[aria-pressed="true"] {
-  background: rgba(223, 192, 124, 0.18);
+  background: rgba(var(--gold-rgb), 0.18);
   color: var(--gold);
 }
 
@@ -381,8 +383,8 @@ h1 {
 
 .tool[aria-pressed="true"],
 .tool.is-gold {
-  border-color: rgba(223, 192, 124, 0.72);
-  background: rgba(223, 192, 124, 0.14);
+  border-color: rgba(var(--gold-rgb), 0.72);
+  background: rgba(var(--gold-rgb), 0.14);
   color: var(--gold);
 }
 
@@ -395,14 +397,14 @@ h1 {
   overflow-y: auto;
   padding: 18px 18px 14px;
   border-radius: 24px;
-  border: 1px solid color-mix(in srgb, var(--period) 46%, rgba(245, 239, 230, 0.12));
+  border: 1px solid color-mix(in srgb, var(--period) 46%, rgba(var(--ivory-rgb), 0.12));
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--period) 13%, transparent), transparent 130px),
     var(--panel);
   box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(22px);
   scrollbar-width: thin;
-  scrollbar-color: rgba(245, 239, 230, 0.22) transparent;
+  scrollbar-color: rgba(var(--ivory-rgb), 0.22) transparent;
 }
 
 .panel-header {
@@ -421,7 +423,7 @@ h1 {
 .hijri-date {
   margin: 0;
   font-size: 11px;
-  color: rgba(245, 239, 230, 0.74);
+  color: rgba(var(--ivory-rgb), 0.74);
   letter-spacing: 0.04em;
 }
 
@@ -473,7 +475,7 @@ h1 {
 .icon-chip.is-saved {
   border-color: var(--gold-dim);
   color: var(--gold);
-  background: rgba(223, 192, 124, 0.14);
+  background: rgba(var(--gold-rgb), 0.14);
 }
 
 .place-meta,
@@ -620,8 +622,8 @@ h1 {
   padding: 2px 7px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(245, 239, 230, 0.12);
-  color: rgba(245, 239, 230, 0.8);
+  border: 1px solid rgba(var(--ivory-rgb), 0.12);
+  color: rgba(var(--ivory-rgb), 0.8);
 }
 
 .current-detail {
@@ -652,7 +654,7 @@ h1 {
 .progress {
   height: 3px;
   margin-top: 7px;
-  background: rgba(245, 239, 230, 0.1);
+  background: rgba(var(--ivory-rgb), 0.1);
   border-radius: 99px;
   overflow: hidden;
 }
@@ -683,7 +685,7 @@ h1 {
   min-height: 31px;
   padding: 0 9px;
   border-radius: 10px;
-  color: rgba(245, 239, 230, 0.8);
+  color: rgba(var(--ivory-rgb), 0.8);
   cursor: pointer;
   border: 1px solid transparent;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -801,7 +803,7 @@ h1 {
 
 .astro-cardinal {
   font-size: 8.5px;
-  fill: rgba(245, 239, 230, 0.55);
+  fill: rgba(var(--ivory-rgb), 0.55);
   font-weight: 500;
   letter-spacing: 0.08em;
 }
@@ -830,7 +832,7 @@ h1 {
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--gold-dim);
-  background: rgba(223, 192, 124, 0.1);
+  background: rgba(var(--gold-rgb), 0.1);
   color: var(--gold);
   font-size: 11px;
 }
@@ -965,8 +967,8 @@ h1 {
 }
 
 .segmented button[aria-pressed="true"] {
-  background: rgba(223, 192, 124, 0.16);
-  border-color: rgba(223, 192, 124, 0.65);
+  background: rgba(var(--gold-rgb), 0.16);
+  border-color: rgba(var(--gold-rgb), 0.65);
   color: var(--gold);
 }
 
@@ -985,12 +987,12 @@ h1 {
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.025);
   font-size: 12.5px;
-  color: rgba(245, 239, 230, 0.85);
+  color: rgba(var(--ivory-rgb), 0.85);
 }
 
 .layer-row[aria-pressed="true"] {
-  border-color: rgba(223, 192, 124, 0.45);
-  background: rgba(223, 192, 124, 0.09);
+  border-color: rgba(var(--gold-rgb), 0.45);
+  background: rgba(var(--gold-rgb), 0.09);
   color: var(--ivory);
 }
 
@@ -1017,7 +1019,7 @@ h1 {
 .chronos {
   padding: 10px 14px;
   border-radius: 18px;
-  border: 1px solid rgba(223, 192, 124, 0.32);
+  border: 1px solid rgba(var(--gold-rgb), 0.32);
   background: rgba(10, 12, 18, 0.78);
   backdrop-filter: blur(18px);
   display: grid;
@@ -1074,7 +1076,7 @@ h1 {
 .chronos-readout {
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  color: rgba(245, 239, 230, 0.88);
+  color: rgba(var(--ivory-rgb), 0.88);
 }
 
 .chronos-reset {
@@ -1082,7 +1084,7 @@ h1 {
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--gold);
-  background: rgba(223, 192, 124, 0.18);
+  background: rgba(var(--gold-rgb), 0.18);
   color: var(--gold);
   font-size: 11px;
   font-weight: 500;
@@ -1101,12 +1103,12 @@ h1 {
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.03);
   font-size: 11px;
-  color: rgba(245, 239, 230, 0.82);
+  color: rgba(var(--ivory-rgb), 0.82);
 }
 
 .chronos-speeds button[aria-pressed="true"] {
   border-color: var(--gold);
-  background: rgba(223, 192, 124, 0.18);
+  background: rgba(var(--gold-rgb), 0.18);
   color: var(--gold);
 }
 
@@ -1192,7 +1194,7 @@ h1 {
 .rail button.is-on {
   border-color: var(--gold);
   color: var(--gold);
-  background: rgba(223, 192, 124, 0.12);
+  background: rgba(var(--gold-rgb), 0.12);
 }
 
 .legend button.is-locked {
@@ -1279,7 +1281,7 @@ h1 {
 
 .region-tabs button[aria-selected="true"] {
   border-color: var(--line-strong);
-  background: rgba(245, 239, 230, 0.1);
+  background: rgba(var(--ivory-rgb), 0.1);
   color: var(--ivory);
 }
 
@@ -1303,7 +1305,7 @@ h1 {
   gap: 6px;
   height: 32px;
   padding: 0 12px 0 9px;
-  color: rgba(245, 239, 230, 0.84);
+  color: rgba(var(--ivory-rgb), 0.84);
   font-size: 12.5px;
 }
 

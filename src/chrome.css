@@ -137,7 +137,7 @@
   gap: 2px;
   padding: 12px 14px;
   border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--period) 46%, rgba(245, 239, 230, 0.12));
+  border: 1px solid color-mix(in srgb, var(--period) 46%, rgba(var(--ivory-rgb), 0.12));
   background: rgba(10, 11, 16, 0.7);
   backdrop-filter: blur(16px);
   text-align: right;
@@ -178,7 +178,7 @@
 
 /* Live "calling now" dot */
 .imminent-pill.is-live {
-  border-color: rgba(223, 192, 124, 0.32);
+  border-color: rgba(var(--gold-rgb), 0.32);
 }
 
 .live-dot {
@@ -278,11 +278,11 @@
 
 /* Orbits card */
 .orbits-card {
-  --orb-line: rgba(223, 192, 124, 0.28);
+  --orb-line: rgba(var(--gold-rgb), 0.28);
   --orb-a: #7ddec8;
   --orb-b: #ee7c32;
   --orb-core: #f5d487;
-  --orb-people: rgba(245, 239, 230, 0.78);
+  --orb-people: rgba(var(--ivory-rgb), 0.78);
   position: fixed;
   left: 26px;
   top: 50%;
@@ -578,7 +578,7 @@
 }
 
 .switch[aria-checked="true"] {
-  background: rgba(223, 192, 124, 0.22);
+  background: rgba(var(--gold-rgb), 0.22);
   border-color: var(--gold-dim);
 }
 
